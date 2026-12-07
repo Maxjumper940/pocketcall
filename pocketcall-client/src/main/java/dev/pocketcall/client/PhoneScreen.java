@@ -15,20 +15,43 @@ import org.joml.Vector2f;
  * (which is drawn by the HUD in the player's hand) and takes typing for Messages. Esc = keep holding it and walk.
  */
 public final class PhoneScreen extends net.minecraft.client.gui.screens.Screen {
-    private long lastRefresh;
 
     public PhoneScreen() { super(Component.literal("Phone")); }
 
-    @Override protected void init() { CallState.requestContacts(); lastRefresh = System.currentTimeMillis(); }
+    @Override protected void init() { CallState.requestContacts(); }
 
     @Override public void tick() {
-        if (System.currentTimeMillis() - lastRefresh > 5000) { CallState.requestContacts(); lastRefresh = System.currentTimeMillis(); }
-        if (!PhoneState.wantsOut()) onClose();
+        if (!PhoneState.wantsOut()) super.onClose();
+    }
+
+    /** Closing the phone screen (Esc) puts the phone away. A call keeps going; press P to get back to it. */
+    @Override public void onClose() {
+        PhoneState.putAway();
+        super.onClose();
     }
 
     @Override public void extractBackground(GuiGraphicsExtractor g, int mx, int my, float d) { /* world stays visible */ }
 
-    @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float d) { /* the HUD draws the phone */ }
+    /** The HUD draws the phone; this only adds tap feedback: the button under the mouse lights up, plus a small pointer. */
+    @Override public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float d) {
+        Vector2f p = PocketCallClient.toPhone(mx, my);
+        if (p != null) {
+            for (PhoneRenderer.Hit hit : java.util.List.copyOf(PocketCallClient.hits)) {
+                if (hit.contains(p.x, p.y)) {
+                    var pose = g.pose();
+                    pose.pushMatrix();
+                    pose.set(PocketCallClient.phoneMatrix());
+                    g.fill(hit.x(), hit.y(), hit.x() + hit.w(), hit.y() + hit.h(), 0x30FFFFFF);
+                    pose.popMatrix();
+                    break;
+                }
+            }
+        }
+        // pointer (some setups hide the system cursor in game; this one is always visible)
+        g.fill(mx, my, mx + 1, my + 7, 0xFF000000);
+        for (int i = 0; i < 5; i++) g.fill(mx + 1, my + 1 + i, mx + 2 + i, my + 2 + i, 0xFFFFFFFF);
+        g.fill(mx + 1, my + 6, mx + 3, my + 7, 0xFFFFFFFF);
+    }
 
     @Override public boolean mouseClicked(MouseButtonEvent e, boolean dbl) {
         Vector2f p = PocketCallClient.toPhone(e.x(), e.y());
@@ -59,11 +82,10 @@ public final class PhoneScreen extends net.minecraft.client.gui.screens.Screen {
             if (k == InputConstants.KEY_RETURN || k == InputConstants.KEY_NUMPADENTER) { PocketCallClient.sendTyped(); return true; }
             if (k != InputConstants.KEY_ESCAPE) return true; // swallow (incl. P) while typing
         } else if (PocketCallClient.PHONE_KEY.matches(e)) {
-            PhoneState.putAway();
             onClose();
             return true;
         }
-        return super.keyPressed(e); // Esc closes the screen; the phone stays in hand
+        return super.keyPressed(e); // Esc closes the screen and puts the phone away
     }
 
     @Override public boolean charTyped(CharacterEvent e) {

@@ -23,7 +23,7 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 
-@Plugin(id = "pocketcall", name = "PocketCall", version = "0.2.0",
+@Plugin(id = "pocketcall", name = "PocketCall", version = "0.3.0",
         description = "Network-wide PocketCall video calls", authors = {"PocketCall"})
 public final class PocketCallVelocity {
 
@@ -69,9 +69,14 @@ public final class PocketCallVelocity {
         if (e.getPreviousServer().isPresent() && Boolean.parseBoolean(cfg.getProperty("end-call-on-server-switch", "true"))) {
             manager.endFor(e.getPlayer().getUniqueId(), "switched");
         }
+        pushContactsSoon(); // joins and server switches show up live in everyone's contacts
     }
 
-    @Subscribe public void onQuit(DisconnectEvent e) { manager.quit(e.getPlayer().getUniqueId()); }
+    @Subscribe public void onQuit(DisconnectEvent e) { manager.quit(e.getPlayer().getUniqueId()); pushContactsSoon(); }
+
+    private void pushContactsSoon() {
+        proxy.getScheduler().buildTask(this, () -> manager.pushContacts()).delay(300, TimeUnit.MILLISECONDS).schedule();
+    }
 
     // ------------------------------------------------------------ config (simple .properties for zero deps)
 

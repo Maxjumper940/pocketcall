@@ -39,7 +39,7 @@ public final class CallState {
         try { ClientPlayNetworking.send(new PocketPayload(data)); } catch (Exception ignored) {}
     }
 
-    public static void hello() { send(Msg.write(Protocol.C_HELLO).i(Protocol.VERSION).str("0.1.0").done()); }
+    public static void hello() { send(Msg.write(Protocol.C_HELLO).i(Protocol.VERSION).str("0.3.0").done()); }
     public static void call(String name) { send(Msg.write(Protocol.C_CALL).str(name).done()); }
     public static void accept() { send(Msg.write(Protocol.C_ACCEPT).done()); }
     public static void decline() { send(Msg.write(Protocol.C_DECLINE).done()); }
@@ -51,7 +51,9 @@ public final class CallState {
         send(Msg.write(Protocol.C_MEDIA).z(src != Protocol.SOURCE_NONE).z(false).b(src).done());
     }
 
-    public static boolean sourceAllowed(int source) { return source == Protocol.SOURCE_NONE || (allowedSources & Protocol.bit(source)) != 0; }
+    public static boolean sourceAllowed(int source) { return source == Protocol.SOURCE_NONE || source == Protocol.SOURCE_SELFIE || (allowedSources & Protocol.bit(source)) != 0; }
+    public static float peerYaw, peerPitch; // peer's selfie aim (S_POSE)
+    public static void sendPose(float yaw, float pitch) { send(Msg.write(Protocol.C_POSE).i(Float.floatToIntBits(yaw)).i(Float.floatToIntBits(pitch)).done()); }
 
     private static void setPhase(Phase p) { phase = p; phaseSince = System.currentTimeMillis(); }
 
@@ -76,7 +78,7 @@ public final class CallState {
                 case Protocol.S_RINGING -> { peer = r.uuid(); peerName = r.str(); setPhase(Phase.OUTGOING); }
                 case Protocol.S_STARTED -> {
                     peer = r.uuid(); peerName = r.str(); voice = r.z();
-                    peerCamera = false; peerSource = 0;
+                    peerCamera = false; peerSource = 0; peerYaw = 0; peerPitch = 0;
                     setPhase(Phase.ACTIVE);
                     PhoneRenderer.inCallView = true;
                     PhoneState.open(PhoneState.App.HOME);
@@ -92,6 +94,7 @@ public final class CallState {
                     PhoneState.putAwayAt = System.currentTimeMillis() + 1200; // hang up puts the phone away
                 }
                 case Protocol.S_FRAME -> VideoReceiver.onChunk(r);
+                case Protocol.S_POSE -> { peerYaw = Float.intBitsToFloat(r.i()); peerPitch = Float.intBitsToFloat(r.i()); }
                 case Protocol.S_PEER_MEDIA -> { peerCamera = r.z(); peerMuted = r.z(); peerSource = r.b(); if (!peerCamera) VideoReceiver.clear(); }
                 case Protocol.S_MSG -> {
                     java.util.UUID from = r.uuid(); String name = r.str(); String text = r.str();

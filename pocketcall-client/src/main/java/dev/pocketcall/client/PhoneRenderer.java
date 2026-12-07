@@ -81,21 +81,49 @@ public final class PhoneRenderer {
         g.blit(tex, x, y, x + w, y + h, u0, u1, v0, v1);
     }
 
-    /** Blocky first-person arm (from the player's own skin) that holds the phone from below. */
-    public static void drawArm(GuiGraphicsExtractor g, boolean rightHand) {
+    /** Skin texture faces of one arm: {front u, v, side u, v, sleeve-front u, v, sleeve-side u, v}. */
+    private static int[] armUv(boolean right) {
+        return right ? new int[]{44, 20, 40, 20, 44, 36, 40, 36} : new int[]{36, 52, 32, 52, 52, 52, 48, 52};
+    }
+
+    /**
+     * The outstretched arm, drawn in its own frame: +y runs from the hand (y=0, at the phone) down to the shoulder
+     * (y=len). Front face plus a darker side face for depth, sleeve layer on top, hand end at the phone.
+     */
+    public static void drawArm(GuiGraphicsExtractor g, boolean rightArm, float width, float len) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
         PlayerSkin s = skin(mc.player.getUUID());
         var tex = s.body().texturePath();
-        boolean slim = s.model() == net.minecraft.world.entity.player.PlayerModelType.SLIM;
-        int aw = slim ? 3 : 4;
-        // front faces: right arm (44,20) sleeve (44,36); left arm (36,52) sleeve (52,52)
-        float u = rightHand ? 44 : 36, v = rightHand ? 20 : 52, su = rightHand ? 44 : 52, sv = rightHand ? 36 : 52;
-        int x0 = rightHand ? W - 46 : 10, y0 = H - 34, w = 36, h = 170;
-        g.blit(tex, x0, y0, x0 + w, y0 + h, u / 64f, (u + aw) / 64f, v / 64f, (v + 12) / 64f);
-        g.blit(tex, x0, y0, x0 + w, y0 + h, su / 64f, (su + aw) / 64f, sv / 64f, (sv + 12) / 64f);
-        g.fillGradient(x0, y0, x0 + w, y0 + 10, 0x30FFFFFF, 0x00000000); // knuckle highlight
-        g.fill(x0 + (rightHand ? -1 : w), y0, x0 + (rightHand ? 0 : w + 1), y0 + h, 0x55000000);
+        int aw = s.model() == net.minecraft.world.entity.player.PlayerModelType.SLIM ? 3 : 4;
+        int[] uv = armUv(rightArm);
+        int fw = Math.round(width * 0.78f), sw = Math.round(width) - fw, l = Math.round(len);
+        int fx0 = rightArm ? -Math.round(width) / 2 + sw : -Math.round(width) / 2, sx0 = rightArm ? -Math.round(width) / 2 : fx0 + fw;
+        // v runs hand (v+12) -> shoulder (v): flipped so the hand is at the phone
+        g.blit(tex, fx0, 0, fx0 + fw, l, uv[0] / 64f, (uv[0] + aw) / 64f, (uv[1] + 12) / 64f, uv[1] / 64f);
+        g.blit(tex, sx0, 0, sx0 + sw, l, uv[2] / 64f, (uv[2] + 4) / 64f, (uv[3] + 12) / 64f, uv[3] / 64f);
+        g.fill(sx0, 0, sx0 + sw, l, 0x66000000); // side face in shadow
+        g.blit(tex, fx0, 0, fx0 + fw, l, uv[4] / 64f, (uv[4] + aw) / 64f, (uv[5] + 12) / 64f, uv[5] / 64f);
+        g.blit(tex, sx0, 0, sx0 + sw, l, uv[6] / 64f, (uv[6] + 4) / 64f, (uv[7] + 12) / 64f, uv[7] / 64f);
+        g.fillGradient(Math.min(fx0, sx0), Math.round(len * 0.55f), Math.max(fx0 + fw, sx0 + sw), l, 0x00000000, 0x77000000); // fades toward the shoulder
+    }
+
+    /** Thumb and finger tips wrapped around the phone's edges (phone-local), cut from the skin's hand pixels. */
+    public static void drawFingers(GuiGraphicsExtractor g, boolean rightArm) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+        PlayerSkin s = skin(mc.player.getUUID());
+        var tex = s.body().texturePath();
+        int[] uv = armUv(rightArm);
+        float u0 = (uv[0] + 1) / 64f, u1 = (uv[0] + 3) / 64f, v0 = (uv[1] + 10) / 64f, v1 = (uv[1] + 12) / 64f;
+        int thumbX = rightArm ? W - 6 : -6, fingX = rightArm ? -5 : W - 5;
+        g.blit(tex, thumbX, H - 92, thumbX + 12, H - 70, u0, u1, v0, v1);           // thumb
+        g.fill(thumbX, H - 92, thumbX + 12, H - 91, 0x40FFFFFF);
+        for (int i = 0; i < 3; i++) {                                               // finger tips
+            int y = H - 120 + i * 17;
+            g.blit(tex, fingX, y, fingX + 11, y + 14, u0, u1, v0, v1);
+            g.fill(fingX, y + 13, fingX + 11, y + 14, 0x55000000);
+        }
     }
 
     public static void draw(GuiGraphicsExtractor g, List<Hit> hits) {
@@ -173,15 +201,15 @@ public final class PhoneRenderer {
         icon(g, f, hits, 2, "Settings", "\u2699", 0xFF8E8E93, () -> PhoneState.open(PhoneState.App.SETTINGS), 0);
         // dock hint
         roundRect(g, SX + 6, SY + SH - 44, SW - 12, 26, 9, 0x44FFFFFF);
-        small(g, f, "P: put away   Esc: walk", W / 2, SY + SH - 34, 0xFFEFEFF5);
+        small(g, f, "P or Esc: put away", W / 2, SY + SH - 34, 0xFFEFEFF5);
     }
 
     private static void icon(GuiGraphicsExtractor g, Font f, List<Hit> hits, int i, String label, String glyph, int color, Runnable a, int badge) {
-        int size = 26, gap = (SW - 3 * size) / 4;
-        int x = SX + gap + i * (size + gap), y = SY + 116;
+        int size = 20, gap = (SW - 3 * size) / 4;
+        int x = SX + gap + i * (size + gap), y = SY + SH - 82;
         roundRect(g, x, y, size, size, 7, color);
         var pose = g.pose();
-        pose.pushMatrix(); pose.translate(x + size / 2f, y + size / 2f - 6); pose.scale(1.4f, 1.4f);
+        pose.pushMatrix(); pose.translate(x + size / 2f, y + size / 2f - 4.5f); pose.scale(1.1f, 1.1f);
         g.centeredText(f, glyph, 0, 0, WHITE);
         pose.popMatrix();
         small(g, f, label, x + size / 2, y + size + 3, WHITE);
@@ -207,7 +235,7 @@ public final class PhoneRenderer {
             if (y + rowH > top && y < bottom) {
                 PlayerFaceExtractor.extractRenderState(g, skin(c.id()), SX + 6, y + 3, 14);
                 g.text(f, f.plainSubstrByWidth(c.name(), SW - 52), SX + 24, y + 3, c.hasMod() ? WHITE : DIM, false);
-                String sub = messages ? lastLine(c.id()) : (c.server().isEmpty() ? (c.hasMod() ? "FaceTime" : "No PocketCall") : c.server());
+                String sub = messages ? lastLine(c.id()) : (c.server().isEmpty() ? (c.hasMod() ? "\u25CF Can call" : "No PocketCall") : c.server());
                 small(g, f, f.plainSubstrByWidth(sub, (SW - 52) * 2), SX + 24 + (SW - 52) / 2, y + 13, GREY);
                 if (messages && PhoneState.unread.contains(c.id())) roundRect(g, SX + 1, y + 8, 4, 4, 2, BLUE);
                 if (c.hasMod()) {
@@ -269,6 +297,7 @@ public final class PhoneRenderer {
         String src = switch (PocketCallClient.config.videoSource) {
             case Protocol.SOURCE_WEBCAM -> "Webcam";
             case Protocol.SOURCE_GAME -> "Game view";
+            case Protocol.SOURCE_SELFIE -> "Selfie";
             default -> "Off";
         };
         row(g, f, hits, 0, "Video", src, PocketCallClient::cycleSource);
@@ -289,6 +318,10 @@ public final class PhoneRenderer {
 
     // ------------------------------------------------------------------ call screens (FaceTime style)
 
+    private static void selfieBackground(GuiGraphicsExtractor g) {
+        g.fillGradient(SX, SY, SX + SW, SY + SH, 0xFF8FB8E8, 0xFF3D5A80); // soft "sky" behind a selfie
+    }
+
     private static void callBackground(GuiGraphicsExtractor g) {
         g.fillGradient(SX, SY, SX + SW, SY + SH, 0xFF3C3C44, 0xFF141418);
     }
@@ -306,10 +339,12 @@ public final class PhoneRenderer {
     }
 
     private static void outgoing(GuiGraphicsExtractor g, Font f, List<Hit> hits, long now) {
-        callBackground(g);
-        bigFace(g, now, true);
-        g.centeredText(f, CallState.peerName, W / 2, SY + 112, WHITE);
-        small(g, f, "Calling" + ".".repeat((int) (now / 400 % 4)), W / 2, SY + 124, GREY);
+        selfieBackground(g);
+        if (PocketCallClient.config.videoSource == Protocol.SOURCE_SELFIE) Selfie.drawOwn(g, SX, SY + 20, SW, SH - 90);
+        else bigFace(g, now, true);
+        g.fillGradient(SX, SY, SX + SW, SY + 50, 0x99000000, 0x00000000);
+        g.centeredText(f, CallState.peerName, W / 2, SY + 20, WHITE);
+        small(g, f, "Calling" + ".".repeat((int) (now / 400 % 4)), W / 2, SY + 32, GREY);
         callButtons(g, f, hits);
     }
 
@@ -323,7 +358,10 @@ public final class PhoneRenderer {
     }
 
     private static void active(GuiGraphicsExtractor g, Font f, List<Hit> hits, long now) {
-        if (CallState.peerCamera && VideoReceiver.hasVideo()) {
+        if (CallState.peerCamera && CallState.peerSource == Protocol.SOURCE_SELFIE) {
+            selfieBackground(g);
+            Selfie.drawPeer(g, SX, SY + 16, SW, SH - 100);
+        } else if (CallState.peerCamera && VideoReceiver.hasVideo()) {
             cover(g, VideoReceiver.REMOTE, SX, SY, SW, SH, VideoReceiver.frameW, VideoReceiver.frameH);
         } else {
             callBackground(g);
@@ -334,10 +372,16 @@ public final class PhoneRenderer {
         g.centeredText(f, CallState.peerName, W / 2, SY + 18, WHITE);
         long s = (now - CallState.phaseSince) / 1000;
         small(g, f, String.format("%d:%02d%s", s / 60, s % 60, CallState.voice ? "  \u266A voice" : ""), W / 2, SY + 29, 0xFFE5E5EA);
-        if (PocketCallClient.config.showSelfPreview && VideoSender.transmitting() && VideoSender.hasLocal()) {
+        if (PocketCallClient.config.showSelfPreview && VideoSender.transmitting()) {
             int pw = 30, ph = 40, px = SX + SW - pw - 5, py = SY + 36;
-            roundRect(g, px - 1, py - 1, pw + 2, ph + 2, 4, 0xFF000000);
-            cover(g, VideoSender.LOCAL, px, py, pw, ph, CallState.width, CallState.height);
+            if (VideoSender.activeSource() == Protocol.SOURCE_SELFIE) {
+                roundRect(g, px - 1, py - 1, pw + 2, ph + 2, 4, 0xFF000000);
+                g.fillGradient(px, py, px + pw, py + ph, 0xFF8FB8E8, 0xFF3D5A80);
+                Selfie.drawOwn(g, px, py, pw, ph);
+            } else if (VideoSender.hasLocal()) {
+                roundRect(g, px - 1, py - 1, pw + 2, ph + 2, 4, 0xFF000000);
+                cover(g, VideoSender.LOCAL, px, py, pw, ph, CallState.width, CallState.height);
+            }
         }
         callButtons(g, f, hits);
     }

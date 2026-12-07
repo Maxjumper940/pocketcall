@@ -3,6 +3,6 @@
   "minVersion": "0.8",
   "package": "dev.pocketcall.client.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["HideHandsMixin"],
+  "client": ["HideHandsMixin", "BlockWorldMixin", "BlockScrollMixin"],
   "injectors": { "defaultRequire": 1 }
 }

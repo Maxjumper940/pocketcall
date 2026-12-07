@@ -10,15 +10,21 @@ if they opt in, their **webcam**. Calls can get private voice through Simple Voi
 | Server plugin (Paper) | `PocketCall-Paper-<ver>.jar` | `plugins/` on each Paper server |
 | Proxy add-on (Velocity, optional) | `PocketCall-Velocity-<ver>.jar` | `plugins/` on the Velocity proxy, for cross-server calls |
 
-Targets **Minecraft 26.3**, Fabric Loader 0.20.1+, Fabric API 0.169.0+26.3, Paper 26.3, Velocity API 4.3, Java 25.
+**This branch (`mc-1.21.11`) targets Minecraft 1.21.11**: Fabric Loader 0.20.1+, Fabric API 0.141.7+1.21.11 (Mojang mappings), Paper 1.21.11, Velocity 3.4+ (API 3.5.1), Java 21.
+The Minecraft 26.3 version lives on `main`.
 
 ## Features
-- Press **P** (rebindable) to take the phone out; press **P** again to put it away and your item comes back.
-  The phone has a home screen with your name, head, clock and apps: **Phone** (contacts with heads, call or
-  message), **Messages** (simple text chats with other PocketCall players, relayed by the server and never
-  stored), and **Settings** (video source, self preview, ringtone). Click the phone's screen with the mouse.
-- Incoming calls pull the phone out automatically and show a FaceTime-style screen with accept & decline and a
-  note-block ringtone. The phone is put away a moment after a call ends.
+- Press **P** (rebindable) and you hold the phone up in your **off hand**, arm stretched out, screen facing you
+  (render only: your inventory is never touched). While it's out you get a mouse cursor and you're "on your
+  phone": no attacking, mining, placing or hotbar scrolling. **P** or **Esc** puts it away; a call keeps going.
+  (Vanilla's Social Interactions is also on P by default; the phone takes that key press.)
+- Home screen with your name, head and clock, and apps: **Phone** (every online player, live as people join or
+  leave, marked "Can call" when they have the mod; across the network in proxy mode), **Messages** (simple
+  texts relayed by the server, never stored) and **Settings**.
+- Incoming calls pull the phone out with a FaceTime-style screen (accept / decline, note-block ringtone).
+- **Selfie camera (default):** the other person sees *you*: your own skin and model, facing them, head turning
+  as you move your mouse. No pixels are uploaded for this; only two angles are sent. Other video sources: game
+  view, webcam (opt-in), off.
 - In-call: the other player's video fills the phone, your own preview sits in the corner, pill bar with
   camera on/off, switch source (game view / webcam / off) and a red end-call button.
 - Video: about 320×240 JPEG at up to 12 fps (server-configurable), split into chunks under the vanilla
