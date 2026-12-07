@@ -39,7 +39,7 @@ public final class CallState {
         try { ClientPlayNetworking.send(new PocketPayload(data)); } catch (Exception ignored) {}
     }
 
-    public static void hello() { send(Msg.write(Protocol.C_HELLO).i(Protocol.VERSION).str("0.3.2").done()); }
+    public static void hello() { send(Msg.write(Protocol.C_HELLO).i(Protocol.VERSION).str("0.3.3").done()); }
     public static void call(String name) { send(Msg.write(Protocol.C_CALL).str(name).done()); }
     public static void accept() { send(Msg.write(Protocol.C_ACCEPT).done()); }
     public static void decline() { send(Msg.write(Protocol.C_DECLINE).done()); }

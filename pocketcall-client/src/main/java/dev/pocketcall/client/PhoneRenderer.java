@@ -31,6 +31,8 @@ public final class PhoneRenderer {
             GREY = 0xFFA1A1AA, DIM = 0xFF6B6B73, GREEN = 0xFF34C759, END_RED = 0xFFFF3B30, BLUE = 0xFF0A84FF,
             BUBBLE_GREY = 0xFF3A3A3C, BTN = 0xCC3A3A3C;
     static final int SX = 5, SY = 5, SW = W - 10, SH = H - 10; // screen area
+    /** Status bar: padded inside the rounded screen; app chrome starts below the island. */
+    static final int BAR_PAD = 8, BAR_Y = SY + 6, CONTENT_Y = SY + 20;
 
     private PhoneRenderer() {}
 
@@ -74,6 +76,16 @@ public final class PhoneRenderer {
         pose.translate(cx, y);
         pose.scale(0.75f, 0.75f);
         g.centeredText(f, s, 0, 0, color);
+        pose.popMatrix();
+    }
+
+    /** Left-aligned 3/4-size text (status-bar clock). */
+    static void leftLabel(GuiGraphicsExtractor g, Font f, String s, int x, int y, int color) {
+        var pose = g.pose();
+        pose.pushMatrix();
+        pose.translate(x, y);
+        pose.scale(0.75f, 0.75f);
+        g.text(f, s, 0, 0, color, false);
         pose.popMatrix();
     }
 
@@ -175,8 +187,8 @@ public final class PhoneRenderer {
         if (PhoneState.notice == null || now - PhoneState.noticeAt > 3500) return;
         String t = f.plainSubstrByWidth(PhoneState.notice, (int) ((SW - 16) / 0.75f));
         int w = Math.min(SW - 8, (int) (f.width(t) * 0.75f) + 12);
-        roundRect(g, W / 2 - w / 2, SY + 14, w, 12, 6, 0xEE1C1C1E);
-        label(g, f, t, W / 2, SY + 17, WHITE);
+        roundRect(g, W / 2 - w / 2, CONTENT_Y, w, 12, 6, 0xEE1C1C1E);
+        label(g, f, t, W / 2, CONTENT_Y + 3, WHITE);
     }
 
     /**
@@ -241,36 +253,53 @@ public final class PhoneRenderer {
     /** 0..4 signal from ping. */
     static int bars(int ms) { return ms < 0 ? 0 : ms < 80 ? 4 : ms < 160 ? 3 : ms < 300 ? 2 : ms < 600 ? 1 : 0; }
 
-    /** iOS status bar: time left; ping, signal bars (from ping), Wi-Fi and battery right; the island shows call name + timer. */
+    /**
+     * iOS-style status bar, inset into the screen's safe area so nothing clips the rounded bezel:
+     * clock left, ping as small dim text under the clock (never collides with the island),
+     * signal / Wi-Fi / battery on the right, vertically centred with the clock.
+     * The island sits fully inside the screen and shows the call name + timer when active.
+     */
     private static void statusBar(GuiGraphicsExtractor g, Font f, long now, int c) {
         int dim = (c & 0xFFFFFF) | 0x55000000;
         String t = LocalDateTime.now().format(DateTimeFormatter.ofPattern("H:mm"));
-        label(g, f, t, SX + 14, SY + 3, c);
+        int clockX = SX + BAR_PAD;
+        leftLabel(g, f, t, clockX, BAR_Y, c);
         int ms = ping(), b = bars(ms);
-        int y = SY + 3;
         String pl = ms < 0 ? "--" : Math.min(ms, 999) + "ms";
-        small(g, f, pl, SX + 31, y + 1, dim | 0xAA000000);                                                             // ping
-        int x = W - 38;
-        for (int i = 0; i < 4; i++) g.fill(x + i * 2, y + 5 - (i + 1) * 5 / 4, x + i * 2 + 1, y + 6, i < b ? c : dim);   // signal
-        x += 8;
-        int wl = Math.min(3, b);                                                                                         // Wi-Fi
-        for (int i = 0; i < 4; i++) Icons.draw(g, Icons.WIFI[i], x + 4f, y + 3f, 8, i <= wl ? c : dim);
-        x += 10;
-        roundRect(g, x, y, 10, 6, 2, dim);                                                                               // battery
-        g.fill(x + 1, y + 1, x + 8, y + 5, c);
-        g.fill(x + 10, y + 2, x + 11, y + 4, dim);
+        leftSmall(g, f, pl, clockX, BAR_Y + 8, dim | 0xAA000000); // ping under the clock, clear of the island
+
+        // Right cluster, packed right-to-left with padding from the frame
+        int battY = BAR_Y + 1; // battery (6px) centred against the 0.75-scale clock (~7px)
+        int battX = SX + SW - BAR_PAD - 11;
+        roundRect(g, battX, battY, 10, 6, 2, dim);
+        g.fill(battX + 1, battY + 1, battX + 8, battY + 5, c);
+        g.fill(battX + 10, battY + 2, battX + 11, battY + 4, dim);
+        int wifiCx = battX - 6, wifiCy = BAR_Y + 4, wl = Math.min(3, b);
+        for (int i = 0; i < 4; i++) Icons.draw(g, Icons.WIFI[i], wifiCx, wifiCy, 8, i <= wl ? c : dim);
+        int sigW = 7, sigX = wifiCx - 4 - 2 - sigW, sigBottom = battY + 6;
+        for (int i = 0; i < 4; i++) {
+            int bh = 2 + i;
+            g.fill(sigX + i * 2, sigBottom - bh, sigX + i * 2 + 1, sigBottom, i < b ? c : dim);
+        }
+
+        int islandY = SY + 5, islandH = 9;
+        int islandMaxL = clockX + Math.round(f.width(t) * 0.75f) + 4;
+        int islandMaxR = sigX - 3;
+        int maxHalf = Math.max(9, Math.min(W / 2 - islandMaxL, islandMaxR - W / 2));
         if (CallState.phase == CallState.Phase.ACTIVE) {
             long s2 = (now - CallState.phaseSince) / 1000;
             String time = String.format("%d:%02d", s2 / 60, s2 % 60);
-            String txt = f.plainSubstrByWidth(CallState.peerName, 64 - f.width(time) - 8) + " " + time;   // fits between clock and icons
-            int pw = Math.min(42, f.width(txt) / 2 + 12);
-            roundRect(g, W / 2 - pw / 2, SY + 1, pw, 9, 4, BLACK);
-            roundRect(g, W / 2 - pw / 2 + 3, SY + 3, 4, 4, 2, GREEN);
-            small(g, f, txt, W / 2 + 2, SY + 3, WHITE);
+            int budget = Math.max(8, (maxHalf * 2 - 16) * 2); // small() is 0.5 scale
+            String txt = f.plainSubstrByWidth(CallState.peerName, budget - f.width(time) - 6) + " " + time;
+            int pw = Math.min(maxHalf * 2, f.width(txt) / 2 + 12);
+            roundRect(g, W / 2 - pw / 2, islandY, pw, islandH, 4, BLACK);
+            roundRect(g, W / 2 - pw / 2 + 3, islandY + 2, 4, 4, 2, GREEN);
+            small(g, f, txt, W / 2 + 2, islandY + 2, WHITE);
         } else {
-            roundRect(g, W / 2 - 13, SY + 1, 26, 8, 4, BLACK); // dynamic island, tucked up under the bezel
+            int pw = Math.min(26, maxHalf * 2);
+            roundRect(g, W / 2 - pw / 2, islandY, pw, islandH, 4, BLACK);
         }
-        if (VideoSender.transmitting()) roundRect(g, W / 2 + 8, SY + 3, 3, 3, 2, GREEN); // camera-on dot
+        if (VideoSender.transmitting()) roundRect(g, W / 2 + Math.min(10, maxHalf - 4), islandY + 3, 3, 3, 2, GREEN);
     }
 
     private static void returnBanner(GuiGraphicsExtractor g, Font f, List<Hit> hits) {
@@ -304,9 +333,9 @@ public final class PhoneRenderer {
         Minecraft mc = Minecraft.getInstance();
         g.fillGradient(SX, SY, SX + SW, SY + SH, 0xFF1B2A6B, 0xFF5B1E5E);
         LocalDateTime dt = LocalDateTime.now();
-        label(g, f, dt.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)), W / 2, SY + 22, 0xFFE0E0F0);
+        label(g, f, dt.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH)), W / 2, SY + 28, 0xFFE0E0F0);
         var pose = g.pose();
-        pose.pushMatrix(); pose.translate(W / 2f, SY + 32); pose.scale(2.2f, 2.2f);
+        pose.pushMatrix(); pose.translate(W / 2f, SY + 38); pose.scale(2.2f, 2.2f);
         g.centeredText(f, dt.format(DateTimeFormatter.ofPattern("H:mm")), 0, 0, WHITE);
         pose.popMatrix();
         int unread = PhoneState.unread.size();
@@ -338,20 +367,20 @@ public final class PhoneRenderer {
 
     private static void bigTitle(GuiGraphicsExtractor g, Font f, String title, int color) {
         var pose = g.pose();
-        pose.pushMatrix(); pose.translate(SX + 7, SY + 23); pose.scale(1.4f, 1.4f);
+        pose.pushMatrix(); pose.translate(SX + 7, SY + 29); pose.scale(1.4f, 1.4f);
         g.text(f, title, 0, 0, color, false);
         pose.popMatrix();
     }
 
     private static void backButton(GuiGraphicsExtractor g, Font f, List<Hit> hits, int color, PhoneState.App to) {
-        Icons.draw(g, Icons.BACK, SX + 7, SY + 16, 7, color);
-        if (hits != null) hits.add(new Hit(SX, SY + 11, 24, 11, () -> PhoneState.open(to)));
+        Icons.draw(g, Icons.BACK, SX + 7, SY + 22, 7, color);
+        if (hits != null) hits.add(new Hit(SX, SY + 17, 24, 11, () -> PhoneState.open(to)));
     }
 
     private static void contacts(GuiGraphicsExtractor g, Font f, List<Hit> hits, boolean messages) {
         header(g, f, hits, messages ? "Messages" : "Contacts");
-        if (!CallState.serverSupported) { small(g, f, "No service", W / 2, SY + 46, GREY); return; }
-        int rowH = 28, top = SY + 38, bottom = SY + SH - 20;
+        if (!CallState.serverSupported) { small(g, f, "No service", W / 2, SY + 52, GREY); return; }
+        int rowH = 28, top = SY + 44, bottom = SY + SH - 20;
         List<CallState.Contact> list = CallState.contacts;
         if (list.isEmpty()) small(g, f, "No one else is online", W / 2, top + 6, GREY);
         int y = top - PhoneState.scroll * rowH;
@@ -390,11 +419,11 @@ public final class PhoneRenderer {
         g.fill(SX, SY, SX + SW, SY + SH, MSG_BG);
         backButton(g, f, hits, BLUE, PhoneState.App.HOME);
         bigTitle(g, f, PhoneState.composing ? "New Message" : "Messages", BLACK);
-        circle(g, f, SX + SW - 11, SY + 27, 15, PhoneState.composing ? BLUE : 0xFFF2F2F7, PhoneState.composing ? "\u2715" : "\u270E", PhoneState.composing ? WHITE : BLUE, hits,
+        circle(g, f, SX + SW - 11, SY + 33, 15, PhoneState.composing ? BLUE : 0xFFF2F2F7, PhoneState.composing ? "\u2715" : "\u270E", PhoneState.composing ? WHITE : BLUE, hits,
                 () -> { PhoneState.composing = !PhoneState.composing; PhoneState.scroll = 0; CallState.requestContacts(); });
-        if (!CallState.serverSupported) { small(g, f, "No service", W / 2, SY + 50, MSG_SUB); return; }
+        if (!CallState.serverSupported) { small(g, f, "No service", W / 2, SY + 56, MSG_SUB); return; }
         List<CallState.Contact> rows = conversations();
-        int rowH = 27, top = SY + 40, bottom = SY + SH - 18;
+        int rowH = 27, top = SY + 46, bottom = SY + SH - 18;
         if (rows.isEmpty()) small(g, f, PhoneState.composing ? "No one else is online" : "No messages yet", W / 2, top + 10, MSG_SUB);
         int y = top - PhoneState.scroll * rowH;
         for (CallState.Contact c : rows) {
@@ -443,17 +472,17 @@ public final class PhoneRenderer {
     /** One conversation: header with face + FaceTime button, bubbles (blue mine, grey theirs), compose box. */
     private static void thread(GuiGraphicsExtractor g, Font f, List<Hit> hits, long now) {
         g.fill(SX, SY, SX + SW, SY + SH, MSG_BG);
-        g.fill(SX, SY + 11, SX + SW, SY + 38, 0xFFF6F6F8);
-        g.fill(SX, SY + 38, SX + SW, SY + 39, MSG_LINE);
+        g.fill(SX, SY + 16, SX + SW, SY + 44, 0xFFF6F6F8);
+        g.fill(SX, SY + 44, SX + SW, SY + 45, MSG_LINE);
         backButton(g, f, hits, BLUE, PhoneState.App.MESSAGES);
-        PlayerFaceExtractor.extractRenderState(g, skin(PhoneState.threadWith), W / 2 - 7, SY + 13, 14);
-        label(g, f, f.plainSubstrByWidth(PhoneState.threadName, 100), W / 2, SY + 29, BLACK);
-        circle(g, f, SX + SW - 11, SY + 24, 15, 0xFFF2F2F7, "\u25A3", GREEN, hits, () -> CallState.call(PhoneState.threadName));
+        PlayerFaceExtractor.extractRenderState(g, skin(PhoneState.threadWith), W / 2 - 7, SY + 18, 14);
+        label(g, f, f.plainSubstrByWidth(PhoneState.threadName, 100), W / 2, SY + 35, BLACK);
+        circle(g, f, SX + SW - 11, SY + 30, 15, 0xFFF2F2F7, "\u25A3", GREEN, hits, () -> CallState.call(PhoneState.threadName));
         int inputY = SY + SH - 30;
         List<PhoneState.Text> l = PhoneState.threads.getOrDefault(PhoneState.threadWith, List.of());
         int maxW = SW - 34, y = inputY - 3;
-        if (l.isEmpty()) small(g, f, "iMessage", W / 2, SY + 50, MSG_SUB);
-        for (int i = l.size() - 1; i >= 0 && y > SY + 44; i--) {
+        if (l.isEmpty()) small(g, f, "iMessage", W / 2, SY + 56, MSG_SUB);
+        for (int i = l.size() - 1; i >= 0 && y > SY + 50; i--) {
             PhoneState.Text t = l.get(i);
             List<FormattedCharSequence> lines = f.split(Component.literal(t.body()), maxW);
             int bw = 0; for (var ln : lines) bw = Math.max(bw, f.width(ln));
@@ -481,12 +510,12 @@ public final class PhoneRenderer {
         g.fill(SX, SY, SX + SW, SY + SH, 0xFFFFFFFF);
         backButton(g, f, hits, GREEN, PhoneState.App.HOME);
         bigTitle(g, f, "FaceTime", BLACK);
-        roundRect(g, SX + 7, SY + 38, SW - 14, 16, 6, GREEN);
-        Icons.draw(g, Icons.CAMERA, SX + 18, SY + 46, 10, WHITE);
-        label(g, f, "New FaceTime", W / 2 + 6, SY + 43, WHITE);
-        if (hits != null) hits.add(new Hit(SX + 7, SY + 38, SW - 14, 16, () -> { PhoneState.open(PhoneState.App.PHONE); CallState.requestContacts(); }));
-        small(g, f, "Recent", SX + 18, SY + 60, 0xFF8E8E93);
-        int rowH = 26, top = SY + 66, bottom = SY + SH - 18;
+        roundRect(g, SX + 7, SY + 44, SW - 14, 16, 6, GREEN);
+        Icons.draw(g, Icons.CAMERA, SX + 18, SY + 52, 10, WHITE);
+        label(g, f, "New FaceTime", W / 2 + 6, SY + 49, WHITE);
+        if (hits != null) hits.add(new Hit(SX + 7, SY + 44, SW - 14, 16, () -> { PhoneState.open(PhoneState.App.PHONE); CallState.requestContacts(); }));
+        small(g, f, "Recent", SX + 18, SY + 66, 0xFF8E8E93);
+        int rowH = 26, top = SY + 72, bottom = SY + SH - 18;
         if (PhoneState.recents.isEmpty()) small(g, f, "No recent calls", W / 2, top + 10, 0xFF8E8E93);
         int y = top - PhoneState.scroll * rowH;
         for (PhoneState.Recent r : PhoneState.recents) {
@@ -533,7 +562,7 @@ public final class PhoneRenderer {
     }
 
     private static void row(GuiGraphicsExtractor g, Font f, List<Hit> hits, int i, String label, String value, Runnable a) {
-        int y = SY + 40 + i * 22;
+        int y = SY + 46 + i * 22;
         roundRect(g, SX + 5, y, SW - 10, 18, 5, 0xFF1C1C1E);
         g.text(f, label, SX + 10, y + 5, WHITE, false);
         g.text(f, value, SX + SW - 10 - f.width(value), y + 5, GREY, false);
@@ -572,8 +601,8 @@ public final class PhoneRenderer {
         if (PocketCallClient.config.videoSource == Protocol.SOURCE_SELFIE) Selfie.drawOwn(g, SX, SY + 20, SW, SH - 90);
         else bigFace(g, now, true);
         g.fillGradient(SX, SY, SX + SW, SY + 50, 0x99000000, 0x00000000);
-        g.centeredText(f, CallState.peerName, W / 2, SY + 20, WHITE);
-        small(g, f, "Calling" + ".".repeat((int) (now / 400 % 4)), W / 2, SY + 32, GREY);
+        g.centeredText(f, CallState.peerName, W / 2, SY + 22, WHITE);
+        small(g, f, "Calling" + ".".repeat((int) (now / 400 % 4)), W / 2, SY + 34, GREY);
         callButtons(g, f, hits);
     }
 
@@ -597,10 +626,10 @@ public final class PhoneRenderer {
             bigFace(g, now, false);
             small(g, f, CallState.peerCamera ? "Connecting video..." : "Camera off", W / 2, SY + 112, GREY);
         }
-        g.fillGradient(SX, SY, SX + SW, SY + 22, 0x77000000, 0x00000000);
+        g.fillGradient(SX, SY, SX + SW, SY + 24, 0x77000000, 0x00000000);
         g.fillGradient(SX, SY + SH - 50, SX + SW, SY + SH, 0x00000000, 0x88000000);
         if (PocketCallClient.config.showSelfPreview && VideoSender.transmitting()) {
-            int pw = 32, ph = 46, px = SX + SW - pw - 5, py = SY + 18;
+            int pw = 32, ph = 46, px = SX + SW - pw - 5, py = SY + 22;
             if (VideoSender.activeSource() == Protocol.SOURCE_SELFIE) {
                 roundRect(g, px - 1, py - 1, pw + 2, ph + 2, 4, 0xFF000000);
                 g.fillGradient(px, py, px + pw, py + ph, 0xFF8FB8E8, 0xFF3D5A80);
