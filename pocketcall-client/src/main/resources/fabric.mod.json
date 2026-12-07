@@ -6,7 +6,6 @@
   "description": "FaceTime-style video calls in Minecraft. A phone on your HUD shows the other player's game view or webcam. Needs the PocketCall plugin on the server.",
   "authors": ["PocketCall contributors"],
   "license": "MIT",
-  "icon": "assets/pocketcall/icon.png",
   "environment": "client",
   "entrypoints": { "client": ["dev.pocketcall.client.PocketCallClient"] },
   "depends": {

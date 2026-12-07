@@ -53,7 +53,8 @@ Linux x64 and Intel macOS. Apple Silicon Macs and some Linux setups may show "We
 
 ## Building
 ```
-./gradlew build        # needs JDK 25
+gradle wrapper --gradle-version 9.8.2   # once: the wrapper jar isn't committed
+./gradlew build                          # needs JDK 25
 ```
 Outputs: `pocketcall-client/build/libs`, `pocketcall-paper/build/libs`, `pocketcall-velocity/build/libs`.
 `tools/` contains the headless bot used for integration tests against a real Paper server.
