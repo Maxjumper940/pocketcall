@@ -26,6 +26,7 @@ public final class Protocol {
     public static final byte C_FRAME = 6;     // int frameId, short index, short count, int len, bytes
     public static final byte C_CONTACTS = 7;
     public static final byte C_MEDIA = 8;     // bool cameraOn, bool muted, byte source
+    public static final byte C_MSG = 9;       // utf targetName, utf text
 
     // server -> client
     public static final byte S_WELCOME = 1;   // int protocolVersion, int maxFps, int quality, int width, int height, int allowedSources, bool enabled, int maxFrameBytes
@@ -36,6 +37,10 @@ public final class Protocol {
     public static final byte S_ENDED = 6;     // utf reason
     public static final byte S_FRAME = 7;     // same layout as C_FRAME
     public static final byte S_PEER_MEDIA = 8;// bool cameraOn, bool muted, byte source
+    public static final byte S_MSG = 9;       // uuid from, utf fromName, utf text  (relayed, never stored)
+    public static final byte S_MSG_FAIL = 10; // utf targetName, utf reason
+
+    public static final int MAX_MESSAGE_CHARS = 256;
 
     // proxy -> backend (PROXY_CHANNEL)
     public static final byte P_VOICE_START = 1; // long callId, uuid a, uuid b

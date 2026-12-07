@@ -77,6 +77,21 @@ b2 = Bot('Bob').connect(); time.sleep(0.5); b2.plugin(bytes([C_HELLO]) + struct.
 a.drain(); a.plugin(bytes([C_CALL]) + utf('Bob')); a.next_pc(3, S_RINGING)
 r = a.next_pc(35, S_ENDED)
 check('ring timeout -> ENDED missed after ~30s', ended_reason(r) == 'missed')
+time.sleep(0.7); b2.drain()
 check('missed-call chat to callee', any('Missed call' in m for m in b2.chat))
+# text messages (Messages app)
+C_MSG, S_MSG, S_MSG_FAIL = 9, 9, 10
+a.drain(); b2.drain()
+a.plugin(bytes([C_MSG]) + utf('Bob') + utf('hey \u00a7cthere'))
+m = b2.next_pc(3, S_MSG)
+txt = None
+if m:
+    o = 17; nl = struct.unpack('>H', m[o:o+2])[0]; o += 2 + nl; tl = struct.unpack('>H', m[o:o+2])[0]; txt = m[o+2:o+2+tl].decode()
+check('text relayed to target (formatting stripped)', txt == 'hey cthere' or txt == 'hey there', txt)
+check('sender gets no echo', not any(d[0] == S_MSG for d in a.drain()))
+a.plugin(bytes([C_MSG]) + utf('Bob') + utf('spam'))
+check('rate limit -> MSG_FAIL slow-down', a.next_pc(3, S_MSG_FAIL) is not None)
+time.sleep(0.5); a.plugin(bytes([C_MSG]) + utf('Nobody') + utf('hi'))
+check('offline target -> MSG_FAIL', a.next_pc(3, S_MSG_FAIL) is not None)
 for bot in (a, b2, c): bot.close()
 print('\n%d/%d passed' % (sum(r for _, r in results), len(results)))

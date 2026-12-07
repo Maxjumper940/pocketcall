@@ -1,7 +1,7 @@
 # PocketCall
 
-FaceTime-style video calls inside Minecraft: Java Edition. A red phone sits in the bottom-left of your HUD
-(slightly tilted, bobbing as you walk) and shows the person you're calling — either their **game view** or,
+FaceTime-style video calls inside Minecraft: Java Edition. Press **P** and your character pulls a red phone out
+into their main hand (first person, replacing the held item visually only, your inventory is never touched). It shows the person you're calling — either their **game view** or,
 if they opt in, their **webcam**. Calls can get private voice through Simple Voice Chat.
 
 | Part | File | Where it goes |
@@ -13,8 +13,12 @@ if they opt in, their **webcam**. Calls can get private voice through Simple Voi
 Targets **Minecraft 26.3**, Fabric Loader 0.20.1+, Fabric API 0.169.0+26.3, Paper 26.3, Velocity API 4.3, Java 25.
 
 ## Features
-- Press **P** (rebindable) to open the phone: contacts list with player heads, tap the green button to call.
-- Ringing / incoming screens with accept & decline and a note-block ringtone. Press **P** to answer an incoming call.
+- Press **P** (rebindable) to take the phone out; press **P** again to put it away and your item comes back.
+  The phone has a home screen with your name, head, clock and apps: **Phone** (contacts with heads, call or
+  message), **Messages** (simple text chats with other PocketCall players, relayed by the server and never
+  stored), and **Settings** (video source, self preview, ringtone). Click the phone's screen with the mouse.
+- Incoming calls pull the phone out automatically and show a FaceTime-style screen with accept & decline and a
+  note-block ringtone. The phone is put away a moment after a call ends.
 - In-call: the other player's video fills the phone, your own preview sits in the corner, pill bar with
   camera on/off, switch source (game view / webcam / off) and a red end-call button.
 - Video: about 320×240 JPEG at up to 12 fps (server-configurable), split into chunks under the vanilla

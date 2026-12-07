@@ -23,7 +23,7 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 
-@Plugin(id = "pocketcall", name = "PocketCall", version = "0.1.0",
+@Plugin(id = "pocketcall", name = "PocketCall", version = "0.2.0",
         description = "Network-wide PocketCall video calls", authors = {"PocketCall"})
 public final class PocketCallVelocity {
 
