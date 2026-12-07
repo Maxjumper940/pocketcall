@@ -1,0 +1,107 @@
+package dev.pocketcall.client;
+
+import dev.pocketcall.common.Msg;
+import dev.pocketcall.common.Protocol;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.Minecraft;
+
+import java.util.*;
+
+/** Client-side view of the call, driven by server messages. Accessed on the client thread only. */
+public final class CallState {
+    public enum Phase { IDLE, OUTGOING, INCOMING, ACTIVE }
+    public record Contact(UUID id, String name, String server, boolean hasMod) {}
+
+    // server capabilities (null until WELCOME)
+    public static boolean serverSupported;
+    public static boolean serverEnabled;
+    public static int maxFps = 12, quality = 60, width = 320, height = 240, allowedSources, maxFrameBytes = 60000;
+
+    public static Phase phase = Phase.IDLE;
+    public static UUID peer;
+    public static String peerName = "";
+    public static boolean voice;
+    public static long phaseSince;
+    public static boolean peerCamera, peerMuted;
+    public static int peerSource;
+    public static String lastEnd; public static long lastEndAt;
+    public static List<Contact> contacts = List.of();
+
+    private CallState() {}
+
+    public static void reset() {
+        serverSupported = false;
+        phase = Phase.IDLE; peer = null; peerName = ""; contacts = List.of();
+        VideoReceiver.clear();
+    }
+
+    public static void send(byte[] data) {
+        try { ClientPlayNetworking.send(new PocketPayload(data)); } catch (Exception ignored) {}
+    }
+
+    public static void hello() { send(Msg.write(Protocol.C_HELLO).i(Protocol.VERSION).str("0.1.0").done()); }
+    public static void call(String name) { send(Msg.write(Protocol.C_CALL).str(name).done()); }
+    public static void accept() { send(Msg.write(Protocol.C_ACCEPT).done()); }
+    public static void decline() { send(Msg.write(Protocol.C_DECLINE).done()); }
+    public static void hangup() { send(Msg.write(Protocol.C_HANGUP).done()); }
+    public static void requestContacts() { send(Msg.write(Protocol.C_CONTACTS).done()); }
+    public static void sendMediaState() {
+        int src = VideoSender.activeSource();
+        send(Msg.write(Protocol.C_MEDIA).z(src != Protocol.SOURCE_NONE).z(false).b(src).done());
+    }
+
+    public static boolean sourceAllowed(int source) { return source == Protocol.SOURCE_NONE || (allowedSources & Protocol.bit(source)) != 0; }
+
+    private static void setPhase(Phase p) { phase = p; phaseSince = System.currentTimeMillis(); }
+
+    public static void handle(byte[] data) {
+        try {
+            Msg.Reader r = Msg.read(data);
+            switch (r.type) {
+                case Protocol.S_WELCOME -> {
+                    r.i(); // protocol version
+                    maxFps = r.i(); quality = r.i(); width = r.i(); height = r.i(); allowedSources = r.i();
+                    serverEnabled = r.z(); maxFrameBytes = r.i();
+                    serverSupported = true;
+                }
+                case Protocol.S_CONTACTS -> {
+                    int n = r.i();
+                    List<Contact> list = new ArrayList<>(n);
+                    for (int i = 0; i < n; i++) list.add(new Contact(r.uuid(), r.str(), r.str(), r.z()));
+                    list.sort(Comparator.comparing((Contact c) -> !c.hasMod()).thenComparing(c -> c.name().toLowerCase(Locale.ROOT)));
+                    contacts = list;
+                }
+                case Protocol.S_INCOMING -> { peer = r.uuid(); peerName = r.str(); setPhase(Phase.INCOMING); }
+                case Protocol.S_RINGING -> { peer = r.uuid(); peerName = r.str(); setPhase(Phase.OUTGOING); }
+                case Protocol.S_STARTED -> {
+                    peer = r.uuid(); peerName = r.str(); voice = r.z();
+                    peerCamera = false; peerSource = 0;
+                    setPhase(Phase.ACTIVE);
+                    VideoReceiver.clear();
+                    sendMediaState();
+                }
+                case Protocol.S_ENDED -> {
+                    lastEnd = r.str(); lastEndAt = System.currentTimeMillis();
+                    setPhase(Phase.IDLE);
+                    VideoReceiver.clear();
+                }
+                case Protocol.S_FRAME -> VideoReceiver.onChunk(r);
+                case Protocol.S_PEER_MEDIA -> { peerCamera = r.z(); peerMuted = r.z(); peerSource = r.b(); if (!peerCamera) VideoReceiver.clear(); }
+                default -> {}
+            }
+        } catch (Exception ignored) {}
+    }
+
+    public static String endText(String reason) {
+        return switch (reason == null ? "" : reason) {
+            case "declined" -> "Call declined";
+            case "missed" -> "No answer";
+            case "left" -> "Disconnected";
+            case "switched" -> "Changed server";
+            case "cancelled" -> "Cancelled";
+            default -> "Call ended";
+        };
+    }
+
+    public static Minecraft mc() { return Minecraft.getInstance(); }
+}

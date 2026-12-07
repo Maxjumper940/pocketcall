@@ -1,0 +1,16 @@
+subprojects {
+    group = 'dev.pocketcall'
+    version = rootProject.mod_version
+    repositories {
+        mavenCentral()
+        maven { url = 'https://repo.papermc.io/repository/maven-public/' }
+        maven { url = 'https://maven.maxhenkel.de/repository/public' }
+    }
+    // Shade the platform-neutral common sources directly into every artifact.
+    if (name != 'pocketcall-common') {
+        plugins.withType(JavaPlugin).configureEach {
+            sourceSets.main.java.srcDir rootProject.file('pocketcall-common/src/main/java')
+        }
+    }
+    tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+}

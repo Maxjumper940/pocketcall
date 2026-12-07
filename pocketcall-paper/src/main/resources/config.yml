@@ -1,0 +1,51 @@
+# PocketCall server settings
+enabled: true
+# Set to true ONLY when the PocketCall Velocity add-on is installed on your proxy.
+# The proxy then handles calls network-wide and this plugin only manages voice groups.
+proxy-mode: false
+
+video:
+  max-fps: 12          # 1-30
+  quality: 60          # JPEG quality 10-95
+  width: 320
+  height: 240
+  max-frame-bytes: 60000
+  allow-game-view: true
+  allow-webcam: true
+
+ring-timeout-seconds: 30
+# If true, players need pocketcall.call to make calls (it is granted to everyone by default).
+require-permission: false
+
+voice:
+  # Uses Simple Voice Chat (if installed) to give each call a private voice group.
+  enabled: true
+
+# Shown to players without the mod. Leave empty to hide the link.
+download-url: ""
+
+# All player-facing messages. '&' colour codes and {player} / {url} placeholders are supported.
+messages:
+  prefix: "&c&lPocketCall &8» &r"
+  disabled: "&cCalls are disabled on this server."
+  no-permission: "&cYou don't have permission to make calls."
+  no-mod-self: "&cYou need the PocketCall mod to make calls. {url}"
+  no-mod-target: "&c{player} doesn't have PocketCall installed."
+  hint-install: "&e{player} tried to call you with PocketCall. Install the mod to take calls. {url}"
+  not-found: "&c{player} isn't online."
+  self: "&cYou can't call yourself."
+  busy: "&c{player} is on another call."
+  you-busy: "&cYou're already on a call. Use /hangup first."
+  calling: "&7Calling &f{player}&7..."
+  incoming: "&a{player} is calling you! &7Press your phone key, or type /accept or /decline."
+  started: "&aYou're on a call with {player}."
+  declined: "&c{player} declined your call."
+  missed: "&eMissed call from {player}."
+  no-answer: "&e{player} didn't answer."
+  ended: "&7Call with {player} ended."
+  left: "&7{player} disconnected. Call ended."
+  no-call: "&cYou're not on a call."
+  no-incoming: "&cYou have no incoming call."
+  usage-call: "&7Usage: /call <player>"
+  reloaded: "&aPocketCall config reloaded."
+  proxy-handled: "&cCalls are handled by the network proxy."

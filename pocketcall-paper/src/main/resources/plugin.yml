@@ -1,0 +1,24 @@
+name: PocketCall
+version: '${version}'
+main: dev.pocketcall.paper.PocketCallPlugin
+api-version: '1.21'
+description: In-game FaceTime-style video calls (needs the PocketCall client mod).
+softdepend: [voicechat]
+commands:
+  call:
+    description: Call a player
+    usage: /call <player>
+  accept:
+    description: Accept an incoming call
+  decline:
+    description: Decline an incoming call
+  hangup:
+    description: End your current call
+  pocketcall:
+    description: PocketCall admin (reload)
+    permission: pocketcall.admin
+permissions:
+  pocketcall.call:
+    default: true
+  pocketcall.admin:
+    default: op
