@@ -125,6 +125,22 @@ class CallManagerTest {
         assertEquals(before, sent.get(B).size());
     }
 
+    @Test void textMessagesRelayedOnlyToTarget() {
+        m.handle(A, Msg.write(Protocol.C_MSG).str("bob").str("hey \u00A7cthere").done());
+        byte[] got = sent.get(B).get(sent.get(B).size() - 1);
+        assertEquals(Protocol.S_MSG, got[0]);
+        assertTrue(new String(got).contains("hey cthere"));
+        assertFalse(sent.getOrDefault(C, List.of()).stream().anyMatch(d -> d[0] == Protocol.S_MSG));
+        m.handle(A, Msg.write(Protocol.C_MSG).str("bob").str("again").done()); // too fast
+        assertEquals(Protocol.S_MSG_FAIL, last(A));
+        now += 1000;
+        m.handle(A, Msg.write(Protocol.C_MSG).str("dave").str("hi").done()); // no mod
+        assertEquals(Protocol.S_MSG_FAIL, last(A));
+        now += 1000;
+        m.handle(A, Msg.write(Protocol.C_MSG).str("bob").str("x".repeat(1000)).done());
+        assertTrue(sent.get(B).get(sent.get(B).size() - 1).length < 300 + 40);
+    }
+
     @Test void malformedIgnored() {
         m.handle(A, new byte[]{Protocol.C_CALL});
         m.handle(A, new byte[]{99, 1, 2});

@@ -45,6 +45,7 @@ public final class CallState {
     public static void decline() { send(Msg.write(Protocol.C_DECLINE).done()); }
     public static void hangup() { send(Msg.write(Protocol.C_HANGUP).done()); }
     public static void requestContacts() { send(Msg.write(Protocol.C_CONTACTS).done()); }
+    public static void sendText(String to, String text) { send(Msg.write(Protocol.C_MSG).str(to).str(text).done()); }
     public static void sendMediaState() {
         int src = VideoSender.activeSource();
         send(Msg.write(Protocol.C_MEDIA).z(src != Protocol.SOURCE_NONE).z(false).b(src).done());
@@ -71,12 +72,15 @@ public final class CallState {
                     list.sort(Comparator.comparing((Contact c) -> !c.hasMod()).thenComparing(c -> c.name().toLowerCase(Locale.ROOT)));
                     contacts = list;
                 }
-                case Protocol.S_INCOMING -> { peer = r.uuid(); peerName = r.str(); setPhase(Phase.INCOMING); }
+                case Protocol.S_INCOMING -> { peer = r.uuid(); peerName = r.str(); setPhase(Phase.INCOMING); PhoneState.pullOut(); }
                 case Protocol.S_RINGING -> { peer = r.uuid(); peerName = r.str(); setPhase(Phase.OUTGOING); }
                 case Protocol.S_STARTED -> {
                     peer = r.uuid(); peerName = r.str(); voice = r.z();
                     peerCamera = false; peerSource = 0;
                     setPhase(Phase.ACTIVE);
+                    PhoneRenderer.inCallView = true;
+                    PhoneState.open(PhoneState.App.HOME);
+                    PhoneState.pullOut();
                     VideoReceiver.clear();
                     sendMediaState();
                 }
@@ -84,9 +88,22 @@ public final class CallState {
                     lastEnd = r.str(); lastEndAt = System.currentTimeMillis();
                     setPhase(Phase.IDLE);
                     VideoReceiver.clear();
+                    PhoneState.banner = endText(lastEnd); PhoneState.bannerAt = System.currentTimeMillis();
+                    PhoneState.putAwayAt = System.currentTimeMillis() + 1200; // hang up puts the phone away
                 }
                 case Protocol.S_FRAME -> VideoReceiver.onChunk(r);
                 case Protocol.S_PEER_MEDIA -> { peerCamera = r.z(); peerMuted = r.z(); peerSource = r.b(); if (!peerCamera) VideoReceiver.clear(); }
+                case Protocol.S_MSG -> {
+                    java.util.UUID from = r.uuid(); String name = r.str(); String text = r.str();
+                    PhoneState.addText(from, name, false, text);
+                    PhoneState.banner = "\u2709 " + name + ": " + text; PhoneState.bannerAt = System.currentTimeMillis();
+                    mc().getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.NOTE_BLOCK_CHIME.value(), 1.5f, 0.6f));
+                }
+                case Protocol.S_MSG_FAIL -> {
+                    String who = r.str(), why = r.str();
+                    PhoneState.banner = "Not delivered to " + who + (why.equals("no-mod") ? " (no PocketCall)" : why.equals("slow-down") ? " (slow down)" : " (offline)");
+                    PhoneState.bannerAt = System.currentTimeMillis();
+                }
                 default -> {}
             }
         } catch (Exception ignored) {}

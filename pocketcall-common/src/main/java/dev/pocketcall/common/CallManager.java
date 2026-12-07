@@ -49,6 +49,7 @@ public final class CallManager {
     private final Map<UUID, Call> calls = new HashMap<>();
     private final Set<UUID> modded = new HashSet<>();
     private final Map<UUID, int[]> rate = new HashMap<>(); // [chunks, bytes] this second
+    private final Map<UUID, Long> lastText = new HashMap<>();
     private long rateWindowStart;
 
     public CallManager(Platform platform, Settings settings) {
@@ -78,6 +79,7 @@ public final class CallManager {
                 case Protocol.C_FRAME -> frame(player, data);
                 case Protocol.C_CONTACTS -> sendContacts(player);
                 case Protocol.C_MEDIA -> media(player, data);
+                case Protocol.C_MSG -> text(player, r.str(), r.str());
                 default -> { /* ignore unknown */ }
             }
         } catch (IOException | RuntimeException ignored) {
@@ -158,10 +160,27 @@ public final class CallManager {
         end(c, "hangup");
     }
 
+    /** Relays a short text message to one player. Nothing is stored server-side. */
+    public synchronized void text(UUID sender, String targetName, String text) {
+        if (!settings.enabled() || !modded.contains(sender)) return;
+        UUID target = platform.findOnline(targetName);
+        String clean = text == null ? "" : text.replaceAll("[\\p{Cntrl}\u00A7]", "").strip();
+        if (clean.isEmpty()) return;
+        if (clean.length() > Protocol.MAX_MESSAGE_CHARS) clean = clean.substring(0, Protocol.MAX_MESSAGE_CHARS);
+        if (target == null || target.equals(sender)) { platform.send(sender, Msg.write(Protocol.S_MSG_FAIL).str(targetName).str("offline").done()); return; }
+        if (!modded.contains(target)) { platform.send(sender, Msg.write(Protocol.S_MSG_FAIL).str(platform.name(target)).str("no-mod").done()); return; }
+        long now = platform.now();
+        Long last = lastText.get(sender);
+        if (last != null && now - last < 400) { platform.send(sender, Msg.write(Protocol.S_MSG_FAIL).str(platform.name(target)).str("slow-down").done()); return; }
+        lastText.put(sender, now);
+        platform.send(target, Msg.write(Protocol.S_MSG).uuid(sender).str(platform.name(sender)).str(clean).done());
+    }
+
     /** Player left the server/network. */
     public synchronized void quit(UUID player) {
         modded.remove(player);
         rate.remove(player);
+        lastText.remove(player);
         Call c = calls.get(player);
         if (c != null) {
             msg(c.other(player), "left", platform.name(player));
