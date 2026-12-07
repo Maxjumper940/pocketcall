@@ -21,8 +21,8 @@ if wa:
 a.plugin(bytes([C_CONTACTS])); ct = a.next_pc(5, S_CONTACTS)
 check('contacts list', ct and b'Bob' in ct and b'Carol' in ct, ct and len(ct))
 # call a player without the mod
-a.command('call Carol'); time.sleep(1)
-check('no-mod target hint to caller', any("doesn't have PocketCall" in m for m in a.chat), a.chat[-1:] )
+a.command('call Carol'); nt = a.next_pc(5, 12); time.sleep(1)
+check('no-mod target notice goes to the phone (S_NOTICE), not chat', nt and b'no-mod-target' in nt and not any('PocketCall' in m for m in a.chat), (nt, a.chat[-1:]))
 check('install hint to non-modded target', any('tried to call you' in m for m in c.chat), c.chat[-1:])
 # call flow
 a.plugin(bytes([C_CALL]) + utf('Bob'))

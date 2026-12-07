@@ -41,6 +41,7 @@ public final class Protocol {
     public static final byte S_MSG = 9;       // uuid from, utf fromName, utf text  (relayed, never stored)
     public static final byte S_MSG_FAIL = 10; // utf targetName, utf reason
     public static final byte S_POSE = 11;     // float headYaw, float pitch (peer's selfie aim)
+    public static final byte S_NOTICE = 12;   // utf key, utf player  (shown on the phone instead of chat)
 
     public static final int MAX_MESSAGE_CHARS = 256;
 

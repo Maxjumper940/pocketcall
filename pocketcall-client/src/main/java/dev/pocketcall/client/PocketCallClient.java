@@ -96,9 +96,7 @@ public final class PocketCallClient implements ClientModInitializer {
         }
         config.videoSource = s;
         config.save();
-        Minecraft mc = Minecraft.getInstance();
-        if (s == Protocol.SOURCE_WEBCAM && mc.player != null)
-            mc.player.displayClientMessage(Component.literal("\u00A7c[PocketCall]\u00A7r Webcam selected. It is only used during calls; a red CAM dot shows whenever it is on."), false);
+        if (s == Protocol.SOURCE_WEBCAM) PhoneState.notice("Webcam: only used during calls"); // details live in Settings, never in chat
         if (CallState.phase == CallState.Phase.ACTIVE) CallState.sendMediaState();
     }
 
@@ -206,8 +204,7 @@ public final class PocketCallClient implements ClientModInitializer {
         pose.scale(scale, scale);
         if (config.tilt) {
             pose.translate(PhoneRenderer.W / 2f, PhoneRenderer.H);
-            pose.rotate((float) Math.toRadians(phoneRight ? -4 : 4));
-            pose.mul(new Matrix3x2f(1, phoneRight ? -0.04f : 0.04f, 0, 1, 0, 0)); // slight perspective-like shear
+            pose.rotate((float) Math.toRadians(phoneRight ? -3 : 3)); // top leans in toward the crosshair
             pose.translate(-PhoneRenderer.W / 2f, -PhoneRenderer.H);
         }
         Matrix3x2f m = new Matrix3x2f(pose);

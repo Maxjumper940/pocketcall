@@ -39,7 +39,7 @@ public final class CallState {
         try { ClientPlayNetworking.send(new PocketPayload(data)); } catch (Exception ignored) {}
     }
 
-    public static void hello() { send(Msg.write(Protocol.C_HELLO).i(Protocol.VERSION).str("0.3.1").done()); }
+    public static void hello() { send(Msg.write(Protocol.C_HELLO).i(Protocol.VERSION).str("0.3.2").done()); }
     public static void call(String name) { send(Msg.write(Protocol.C_CALL).str(name).done()); }
     public static void accept() { send(Msg.write(Protocol.C_ACCEPT).done()); }
     public static void decline() { send(Msg.write(Protocol.C_DECLINE).done()); }
@@ -113,12 +113,29 @@ public final class CallState {
                 }
                 case Protocol.S_MSG_FAIL -> {
                     String who = r.str(), why = r.str();
-                    PhoneState.banner = "Not delivered to " + who + (why.equals("no-mod") ? " (no PocketCall)" : why.equals("slow-down") ? " (slow down)" : " (offline)");
-                    PhoneState.bannerAt = System.currentTimeMillis();
+                    PhoneState.notice("Not delivered to " + who + (why.equals("no-mod") ? " (can't receive)" : why.equals("slow-down") ? " (slow down)" : " (offline)"));
                 }
+                case Protocol.S_NOTICE -> { String key = r.str(), who = r.str(); String t = noticeText(key, who); if (t != null) PhoneState.notice(t); }
                 default -> {}
             }
         } catch (Exception ignored) {}
+    }
+
+    /** Phone wording for server notices (the server sends keys, never chat, to players with the mod). */
+    static String noticeText(String key, String who) {
+        return switch (key) {
+            case "disabled" -> "Calls are off on this server";
+            case "no-permission" -> "You can't make calls here";
+            case "not-found" -> who + " isn't online";
+            case "self" -> "You can't call yourself";
+            case "busy" -> who + " is on another call";
+            case "you-busy" -> "You're already on a call";
+            case "no-mod-target" -> who + " can't take calls";
+            case "no-call" -> "No active call";
+            case "no-incoming" -> "No incoming call";
+            case "proxy-handled" -> "Calls are handled by the network";
+            default -> null;
+        };
     }
 
     public static String endText(String reason) {

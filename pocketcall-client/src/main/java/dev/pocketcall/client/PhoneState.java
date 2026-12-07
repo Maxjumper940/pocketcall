@@ -22,6 +22,16 @@ public final class PhoneState {
     public static final Map<UUID, String> threadNames = new HashMap<>();
     public static final Set<UUID> unread = new HashSet<>();
     public static String banner; public static long bannerAt;
+    /** Short notices shown on the phone (never in chat); the last few are kept for Settings. */
+    public static String notice; public static long noticeAt;
+    public static final Deque<String> notices = new ArrayDeque<>();
+    public static boolean composing;
+
+    public static void notice(String text) {
+        notice = text; noticeAt = System.currentTimeMillis();
+        notices.addFirst(text);
+        while (notices.size() > 4) notices.removeLast();
+    }
     public static long putAwayAt;
 
     private PhoneState() {}
@@ -74,6 +84,6 @@ public final class PhoneState {
     }
 
     public static void reset() {
-        out = false; changedAt = 0; app = App.HOME; input.setLength(0); threads.clear(); unread.clear(); recents.clear(); banner = null; putAwayAt = 0;
+        out = false; changedAt = 0; app = App.HOME; input.setLength(0); threads.clear(); unread.clear(); recents.clear(); notices.clear(); notice = null; composing = false; banner = null; putAwayAt = 0;
     }
 }
