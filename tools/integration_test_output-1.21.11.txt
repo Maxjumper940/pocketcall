@@ -1,7 +1,7 @@
 PASS welcome received by modded clients 
 PASS welcome settings (1, 12, 60, 320, 240, 6)
 PASS contacts list 55
-PASS no-mod target hint to caller ["extraboldcolorredtextPocketCall colordark_graytextcolorredtext(Carol doesn't have PocketCall installed.text"]
+PASS no-mod target notice goes to the phone (S_NOTICE), not chat (b'\x0c\x00\rno-mod-target\x00\x05Carol', ['coloryellowwithclick_eventcommand/tell Carol actionsuggest_commandinsertionCarolhover_eventnameCarolidminecraft:playeractionshow_entityuuid~)-XtextCaroltranslatemultiplayer.player.joined'])
 PASS install hint to non-modded target ['extraboldcolorredtextPocketCall colordark_graytextcoloryellowtextGAlice tried to call you with PocketCall. Install the mod to take calls.text']
 PASS caller gets RINGING 
 PASS callee gets INCOMING 
@@ -10,13 +10,18 @@ PASS frame relayed intact to peer (9059 bytes, 1 chunks)
 PASS max serverbound payload under vanilla 32767 
 PASS third party received no frames 
 PASS peer media state relayed 
-PASS rate limit caps flood (got 96 of 300 in <1s) 0.5325517654418945
+PASS rate limit caps flood (got 96 of 300 in <1s) 0.5302689075469971
 PASS hangup ends call for both ('hangup', 'hangup')
 PASS no relay after hangup 
 PASS non-modded caller told to install mod ['extraboldcolorredtextPocketCall colordark_graytextcolorredtext*You need the PocketCall mod to make calls.text']
 PASS decline -> caller ENDED declined 
 PASS peer quit -> ENDED left 
 PASS ring timeout -> ENDED missed after ~30s 
-PASS missed-call chat to callee 
+PASS no call chat lines for modded players (phone UI only) 
+PASS text relayed to target (formatting stripped) hey cthere
+PASS sender gets no echo 
+PASS rate limit -> MSG_FAIL slow-down 
+PASS offline target -> MSG_FAIL 
+PASS voice group created and both players joined (S_STARTED voice=true) 1
 
-20/20 passed
+25/25 passed
