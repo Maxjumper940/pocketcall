@@ -10,7 +10,8 @@ if they opt in, their **webcam**. Calls can get private voice through Simple Voi
 | Server plugin (Paper) | `PocketCall-Paper-<ver>.jar` | `plugins/` on each Paper server |
 | Proxy add-on (Velocity, optional) | `PocketCall-Velocity-<ver>.jar` | `plugins/` on the Velocity proxy, for cross-server calls |
 
-Targets **Minecraft 26.3**, Fabric Loader 0.20.1+, Fabric API 0.169.0+26.3, Paper 26.3, Velocity API 4.3, Java 25.
+**This branch (`mc-1.21.11`) targets Minecraft 1.21.11**: Fabric Loader 0.20.1+, Fabric API 0.141.7+1.21.11 (Mojang mappings), Paper 1.21.11, Velocity 3.4+ (API 3.5.1), Java 21.
+The Minecraft 26.3 version lives on `main`.
 
 ## Features
 - Press **P** (rebindable) to open the phone: contacts list with player heads, tap the green button to call.

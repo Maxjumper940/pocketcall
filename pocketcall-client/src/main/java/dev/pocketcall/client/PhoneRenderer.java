@@ -3,8 +3,8 @@ package dev.pocketcall.client;
 import dev.pocketcall.common.Protocol;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.PlayerFaceExtractor;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.PlayerFaceRenderer;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.world.entity.player.PlayerSkin;
@@ -32,7 +32,7 @@ public final class PhoneRenderer {
         return id == null ? DefaultPlayerSkin.getDefaultSkin() : DefaultPlayerSkin.get(id);
     }
 
-    static void roundRect(GuiGraphicsExtractor g, int x, int y, int w, int h, int r, int color) {
+    static void roundRect(GuiGraphics g, int x, int y, int w, int h, int r, int color) {
         r = Math.min(r, Math.min(w, h) / 2);
         g.fill(x + r, y, x + w - r, y + h, color);
         for (int i = 0; i < r; i++) {
@@ -47,14 +47,14 @@ public final class PhoneRenderer {
         g.fill(x + w - r, y + r, x + w, y + h - r, color);
     }
 
-    static void circleButton(GuiGraphicsExtractor g, Font font, int cx, int cy, int d, int bg, String label, List<Hit> hits, Runnable action) {
+    static void circleButton(GuiGraphics g, Font font, int cx, int cy, int d, int bg, String label, List<Hit> hits, Runnable action) {
         roundRect(g, cx - d / 2, cy - d / 2, d, d, d / 2, bg);
-        g.centeredText(font, label, cx, cy - 4, WHITE);
+        g.drawCenteredString(font, label, cx, cy - 4, WHITE);
         if (hits != null && action != null) hits.add(new Hit(cx - d / 2, cy - d / 2, d, d, action));
     }
 
     /** Covers the rect with a texture, cropping to keep its aspect ratio. */
-    static void cover(GuiGraphicsExtractor g, net.minecraft.resources.Identifier tex, int x, int y, int w, int h, int tw, int th) {
+    static void cover(GuiGraphics g, net.minecraft.resources.Identifier tex, int x, int y, int w, int h, int tw, int th) {
         float rx = (float) w / h, rt = (float) tw / th;
         float u0 = 0, u1 = 1, v0 = 0, v1 = 1;
         if (rt > rx) { float keep = rx / rt; u0 = (1 - keep) / 2; u1 = 1 - u0; }
@@ -66,7 +66,7 @@ public final class PhoneRenderer {
      * Draws the phone with its top-left at (x, y). When {@code hits} is non-null, clickable regions are recorded.
      * {@code contactsScroll} is only used in the idle (contacts) view.
      */
-    public static void draw(GuiGraphicsExtractor g, int x, int y, int w, int h, List<Hit> hits, int contactsScroll) {
+    public static void draw(GuiGraphics g, int x, int y, int w, int h, List<Hit> hits, int contactsScroll) {
         Minecraft mc = Minecraft.getInstance();
         Font font = mc.font;
         int bezel = Math.max(3, w / 24);
@@ -90,20 +90,20 @@ public final class PhoneRenderer {
         g.disableScissor();
     }
 
-    private static void drawActive(GuiGraphicsExtractor g, Font font, int sx, int sy, int sw, int sh, List<Hit> hits, long now) {
+    private static void drawActive(GuiGraphics g, Font font, int sx, int sy, int sw, int sh, List<Hit> hits, long now) {
         if (CallState.peerCamera && VideoReceiver.hasVideo()) {
             cover(g, VideoReceiver.REMOTE, sx, sy, sw, sh, VideoReceiver.frameW, VideoReceiver.frameH);
         } else {
             g.fillGradient(sx, sy, sx + sw, sy + sh, 0xFF2B2B33, 0xFF101014);
             int face = Math.min(sw / 2, 48);
-            PlayerFaceExtractor.extractRenderState(g, skin(CallState.peer), sx + sw / 2 - face / 2, sy + sh / 2 - face / 2 - 8, face);
-            g.centeredText(font, CallState.peerCamera ? "Connecting video..." : "Camera off", sx + sw / 2, sy + sh / 2 + face / 2 - 2, GREY);
+            PlayerFaceRenderer.draw(g, skin(CallState.peer), sx + sw / 2 - face / 2, sy + sh / 2 - face / 2 - 8, face);
+            g.drawCenteredString(font, CallState.peerCamera ? "Connecting video..." : "Camera off", sx + sw / 2, sy + sh / 2 + face / 2 - 2, GREY);
         }
         // top name + timer
         g.fillGradient(sx, sy, sx + sw, sy + 30, 0xAA000000, 0x00000000);
-        g.centeredText(font, CallState.peerName, sx + sw / 2, sy + 11, WHITE);
+        g.drawCenteredString(font, CallState.peerName, sx + sw / 2, sy + 11, WHITE);
         long secs = (now - CallState.phaseSince) / 1000;
-        g.centeredText(font, String.format("%d:%02d%s", secs / 60, secs % 60, CallState.voice ? "  \u266A" : ""), sx + sw / 2, sy + 21, GREY);
+        g.drawCenteredString(font, String.format("%d:%02d%s", secs / 60, secs % 60, CallState.voice ? "  \u266A" : ""), sx + sw / 2, sy + 21, GREY);
         // self preview
         if (PocketCallClient.config.showSelfPreview && VideoSender.transmitting() && VideoSender.hasLocal()) {
             int pw = Math.max(24, sw / 4), ph = pw * 4 / 3;
@@ -120,57 +120,57 @@ public final class PhoneRenderer {
         circleButton(g, font, bx + barW / 2, cy, d, 0xFF48484A, "\u21BB", hits, PocketCallClient::cycleSource);
         circleButton(g, font, bx + barW * 5 / 6, cy, d, END_RED, "\u2715", hits, CallState::hangup);
         if (VideoSender.webcamError != null && PocketCallClient.config.videoSource == Protocol.SOURCE_WEBCAM)
-            g.centeredText(font, "Webcam unavailable", sx + sw / 2, by - 10, END_RED);
+            g.drawCenteredString(font, "Webcam unavailable", sx + sw / 2, by - 10, END_RED);
     }
 
-    private static void drawRinging(GuiGraphicsExtractor g, Font font, int sx, int sy, int sw, int sh, List<Hit> hits, long now, boolean incoming) {
+    private static void drawRinging(GuiGraphics g, Font font, int sx, int sy, int sw, int sh, List<Hit> hits, long now, boolean incoming) {
         g.fillGradient(sx, sy, sx + sw, sy + sh, 0xFF3A3A48, 0xFF121218);
         int face = Math.min(sw / 2, 48);
         float pulse = (float) (0.5 + 0.5 * Math.sin(now / 250.0));
         int ring = face + 6 + (int) (pulse * 6);
         roundRect(g, sx + sw / 2 - ring / 2, sy + sh / 3 - ring / 2, ring, ring, ring / 2, 0x40FFFFFF);
-        PlayerFaceExtractor.extractRenderState(g, skin(CallState.peer), sx + sw / 2 - face / 2, sy + sh / 3 - face / 2, face);
-        g.centeredText(font, CallState.peerName, sx + sw / 2, sy + sh / 3 + face / 2 + 8, WHITE);
+        PlayerFaceRenderer.draw(g, skin(CallState.peer), sx + sw / 2 - face / 2, sy + sh / 3 - face / 2, face);
+        g.drawCenteredString(font, CallState.peerName, sx + sw / 2, sy + sh / 3 + face / 2 + 8, WHITE);
         String dots = ".".repeat((int) (now / 400 % 4));
-        g.centeredText(font, incoming ? "PocketCall Video" : "Calling" + dots, sx + sw / 2, sy + sh / 3 + face / 2 + 19, GREY);
+        g.drawCenteredString(font, incoming ? "PocketCall Video" : "Calling" + dots, sx + sw / 2, sy + sh / 3 + face / 2 + 19, GREY);
         int d = 24, cy = sy + sh - d - 4;
         if (incoming) {
             circleButton(g, font, sx + sw / 4, cy, d, END_RED, "\u2715", hits, CallState::decline);
             circleButton(g, font, sx + sw * 3 / 4, cy, d, GREEN, "\u2714", hits, CallState::accept);
-            if (hits == null) g.centeredText(font, "Press " + PocketCallClient.keyName() + " to answer", sx + sw / 2, cy - d / 2 - 12, GREY);
+            if (hits == null) g.drawCenteredString(font, "Press " + PocketCallClient.keyName() + " to answer", sx + sw / 2, cy - d / 2 - 12, GREY);
         } else {
             circleButton(g, font, sx + sw / 2, cy, d, END_RED, "\u2715", hits, CallState::hangup);
         }
     }
 
-    private static void drawIdle(GuiGraphicsExtractor g, Font font, int sx, int sy, int sw, int sh, List<Hit> hits, long now, int scroll) {
+    private static void drawIdle(GuiGraphics g, Font font, int sx, int sy, int sw, int sh, List<Hit> hits, long now, int scroll) {
         g.fillGradient(sx, sy, sx + sw, sy + sh, 0xFF1C1C1E, 0xFF000000);
         if (CallState.lastEnd != null && now - CallState.lastEndAt < 3000) {
-            g.centeredText(font, CallState.endText(CallState.lastEnd), sx + sw / 2, sy + sh / 2 - 4, WHITE);
+            g.drawCenteredString(font, CallState.endText(CallState.lastEnd), sx + sw / 2, sy + sh / 2 - 4, WHITE);
             if (hits == null) return;
         }
         if (hits == null) return; // HUD shows nothing when idle
-        g.text(font, "Contacts", sx + 6, sy + 14, WHITE, false);
+        g.drawString(font, "Contacts", sx + 6, sy + 14, WHITE, false);
         if (!CallState.serverSupported) {
-            g.textWithWordWrap(font, net.minecraft.network.chat.Component.literal("This server doesn't have PocketCall installed."), sx + 6, sy + 30, sw - 12, GREY, false);
+            g.drawWordWrap(font, net.minecraft.network.chat.Component.literal("This server doesn't have PocketCall installed."), sx + 6, sy + 30, sw - 12, GREY, false);
             return;
         }
         if (!CallState.serverEnabled) {
-            g.textWithWordWrap(font, net.minecraft.network.chat.Component.literal("Calls are disabled on this server."), sx + 6, sy + 30, sw - 12, GREY, false);
+            g.drawWordWrap(font, net.minecraft.network.chat.Component.literal("Calls are disabled on this server."), sx + 6, sy + 30, sw - 12, GREY, false);
             return;
         }
         int rowH = 18, top = sy + 28, bottom = sy + sh - 28;
         List<CallState.Contact> list = CallState.contacts;
-        if (list.isEmpty()) g.text(font, "No one else is online", sx + 6, top + 4, GREY, false);
+        if (list.isEmpty()) g.drawString(font, "No one else is online", sx + 6, top + 4, GREY, false);
         int y = top - scroll * rowH;
         for (CallState.Contact c : list) {
             if (y + rowH > top - 1 && y < bottom) {
-                PlayerFaceExtractor.extractRenderState(g, skin(c.id()), sx + 6, y + 2, 12);
+                PlayerFaceRenderer.draw(g, skin(c.id()), sx + 6, y + 2, 12);
                 String name = font.plainSubstrByWidth(c.name(), sw - 44);
-                g.text(font, name, sx + 22, y + 2, c.hasMod() ? WHITE : GREY, false);
-                if (!c.server().isEmpty()) g.text(font, font.plainSubstrByWidth(c.server(), sw - 44), sx + 22, y + 10, 0xFF7A7A80, false);
+                g.drawString(font, name, sx + 22, y + 2, c.hasMod() ? WHITE : GREY, false);
+                if (!c.server().isEmpty()) g.drawString(font, font.plainSubstrByWidth(c.server(), sw - 44), sx + 22, y + 10, 0xFF7A7A80, false);
                 if (c.hasMod()) circleButton(g, font, sx + sw - 13, y + rowH / 2, 14, GREEN, "\u260E", hits, () -> CallState.call(c.name()));
-                else g.text(font, "-", sx + sw - 15, y + 5, 0xFF555555, false);
+                else g.drawString(font, "-", sx + sw - 15, y + 5, 0xFF555555, false);
             }
             y += rowH;
         }
@@ -182,7 +182,7 @@ public final class PhoneRenderer {
         };
         int by = sy + sh - 22;
         roundRect(g, sx + 6, by, sw - 12, 14, 7, 0xFF2C2C2E);
-        g.centeredText(font, src, sx + sw / 2, by + 3, WHITE);
+        g.drawCenteredString(font, src, sx + sw / 2, by + 3, WHITE);
         hits.add(new Hit(sx + 6, by, sw - 12, 14, PocketCallClient::cycleSource));
     }
 }

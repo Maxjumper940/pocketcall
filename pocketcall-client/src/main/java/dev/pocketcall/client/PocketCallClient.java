@@ -4,7 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import dev.pocketcall.common.Protocol;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -12,7 +12,7 @@ import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -25,12 +25,12 @@ public final class PocketCallClient implements ClientModInitializer {
 
     @Override public void onInitializeClient() {
         config = ClientConfig.load();
-        PayloadTypeRegistry.serverboundPlay().register(PocketPayload.TYPE, PocketPayload.CODEC);
-        PayloadTypeRegistry.clientboundPlay().registerLarge(PocketPayload.TYPE, PocketPayload.CODEC, 1 << 20);
+        PayloadTypeRegistry.playC2S().register(PocketPayload.TYPE, PocketPayload.CODEC);
+        PayloadTypeRegistry.playS2C().registerLarge(PocketPayload.TYPE, PocketPayload.CODEC, 1 << 20);
         ClientPlayNetworking.registerGlobalReceiver(PocketPayload.TYPE, (payload, ctx) -> CallState.handle(payload.data()));
 
         KeyMapping.Category category = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("pocketcall", "pocketcall"));
-        PHONE_KEY = KeyMappingHelper.registerKeyMapping(new KeyMapping("key.pocketcall.phone", InputConstants.Type.KEYBOARD, InputConstants.KEY_P, category));
+        PHONE_KEY = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.pocketcall.phone", InputConstants.Type.KEYSYM, InputConstants.KEY_P, category));
 
         ClientPlayConnectionEvents.JOIN.register((handler, sender, mc) -> { CallState.reset(); CallState.hello(); });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> CallState.reset());
@@ -44,7 +44,7 @@ public final class PocketCallClient implements ClientModInitializer {
         if (mc.player == null) return;
         while (PHONE_KEY.consumeClick()) {
             if (CallState.phase == CallState.Phase.INCOMING) CallState.accept();
-            else if (!(mc.gui.screen() instanceof PhoneScreen)) mc.gui.setScreen(new PhoneScreen());
+            else if (!(mc.screen instanceof PhoneScreen)) mc.setScreen(new PhoneScreen());
         }
         tickCounter++;
         if (config.ringtone) {
@@ -67,11 +67,11 @@ public final class PocketCallClient implements ClientModInitializer {
         config.save();
         Minecraft mc = Minecraft.getInstance();
         if (s == Protocol.SOURCE_WEBCAM && mc.player != null)
-            mc.player.sendSystemMessage(Component.literal("\u00A7c[PocketCall]\u00A7r Webcam selected. Your camera is only used during calls, and a red CAM dot shows whenever it is on."));
+            mc.player.displayClientMessage(Component.literal("\u00A7c[PocketCall]\u00A7r Webcam selected. Your camera is only used during calls, and a red CAM dot shows whenever it is on."), false);
         if (CallState.phase == CallState.Phase.ACTIVE) CallState.sendMediaState();
     }
 
-    private static void renderHud(GuiGraphicsExtractor g, DeltaTracker delta) {
+    private static void renderHud(GuiGraphics g, DeltaTracker delta) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
         // Always-visible capture indicator.
@@ -82,9 +82,9 @@ public final class PocketCallClient implements ClientModInitializer {
             int tw = mc.font.width(label);
             PhoneRenderer.roundRect(g, w - tw - 18, 4, tw + 14, 11, 5, 0xAA000000);
             PhoneRenderer.roundRect(g, w - tw - 15, 7, 5, 5, 2, 0xFFFF3B30);
-            g.text(mc.font, label, w - tw - 8, 6, 0xFFFFFFFF, false);
+            g.drawString(mc.font, label, w - tw - 8, 6, 0xFFFFFFFF, false);
         }
-        if (mc.gui.screen() instanceof PhoneScreen) return;
+        if (mc.screen instanceof PhoneScreen) return;
         boolean recentlyEnded = CallState.phase == CallState.Phase.IDLE && CallState.lastEnd != null && System.currentTimeMillis() - CallState.lastEndAt < 3000;
         if (CallState.phase == CallState.Phase.IDLE && !recentlyEnded) return;
 

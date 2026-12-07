@@ -1,20 +1,19 @@
-plugins { id 'net.fabricmc.fabric-loom' version "${loom_version}" }
+plugins { id 'net.fabricmc.fabric-loom-remap' version "${loom_version}" }
 base { archivesName = 'PocketCall-Fabric' }
 java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
-tasks.withType(JavaCompile).configureEach { options.release = 25 }
+tasks.withType(JavaCompile).configureEach { options.release = 21 }
 dependencies {
     minecraft "com.mojang:minecraft:${minecraft_version}"
-    implementation "net.fabricmc:fabric-loader:${loader_version}"
-    implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
-}
-processResources {
-    inputs.property 'version', version
-    filesMatching('fabric.mod.json') { expand version: version }
-}
-dependencies {
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
     // Optional webcam support (opt-in in game). Nested as jar-in-jar; works on Windows/Linux x64 and Intel macOS.
     implementation 'com.github.sarxos:webcam-capture:0.3.12'
     include 'com.github.sarxos:webcam-capture:0.3.12'
     implementation 'com.nativelibs4java:bridj:0.7.0'
     include 'com.nativelibs4java:bridj:0.7.0'
+}
+processResources {
+    inputs.property 'version', version
+    filesMatching('fabric.mod.json') { expand version: version }
 }

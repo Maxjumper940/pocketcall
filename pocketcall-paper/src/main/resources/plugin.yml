@@ -1,7 +1,7 @@
 name: PocketCall
 version: '${version}'
 main: dev.pocketcall.paper.PocketCallPlugin
-api-version: '1.21'
+api-version: '1.21.11'
 description: In-game FaceTime-style video calls (needs the PocketCall client mod).
 softdepend: [voicechat]
 commands:

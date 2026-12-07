@@ -1,6 +1,6 @@
 package dev.pocketcall.client;
 
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -30,12 +30,12 @@ public final class PhoneScreen extends net.minecraft.client.gui.screens.Screen {
     int phoneH() { return Math.min(230, height - 20); }
     int phoneW() { return (int) (phoneH() * 0.52f); }
 
-    @Override public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-        super.extractRenderState(g, mouseX, mouseY, delta);
+    @Override public void render(GuiGraphics g, int mouseX, int mouseY, float delta) {
+        super.render(g, mouseX, mouseY, delta);
         hits.clear();
         int h = phoneH(), w = phoneW();
         PhoneRenderer.draw(g, 12, height - h - 10, w, h, hits, scroll);
-        g.text(font, "Esc to close", 12 + w + 8, height - 20, 0xFFAAAAAA, true);
+        g.drawString(font, "Esc to close", 12 + w + 8, height - 20, 0xFFAAAAAA, true);
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent e, boolean doubleClick) {

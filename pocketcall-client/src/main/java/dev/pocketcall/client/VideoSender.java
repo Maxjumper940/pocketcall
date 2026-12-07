@@ -58,7 +58,7 @@ public final class VideoSender {
     }
 
     private static void captureGame(Minecraft mc) {
-        RenderTarget target = mc.gameRenderer.mainRenderTarget();
+        RenderTarget target = mc.getMainRenderTarget();
         if (target == null) return;
         int factor = 1;
         for (int f = 4; f >= 2; f--) if (target.width % f == 0 && target.height % f == 0 && target.width / f >= CallState.width) { factor = f; break; }
