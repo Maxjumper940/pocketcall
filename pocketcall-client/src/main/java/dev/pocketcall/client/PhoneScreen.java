@@ -1,6 +1,7 @@
 package dev.pocketcall.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
@@ -54,29 +55,44 @@ public final class PhoneScreen extends net.minecraft.client.gui.screens.Screen {
     }
 
     @Override public boolean mouseClicked(MouseButtonEvent e, boolean dbl) {
-        Vector2f p = PocketCallClient.toPhone(e.x(), e.y());
-        if (p != null) {
-            for (PhoneRenderer.Hit hit : java.util.List.copyOf(PocketCallClient.hits)) {
-                if (hit.contains(p.x, p.y)) {
-                    minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK.value(), 1.4f, 0.5f));
-                    hit.action().run();
-                    return true;
-                }
-            }
-        }
+        PocketCallClient.clickPhone(e.x(), e.y());
         return true;
     }
 
     @Override public boolean mouseScrolled(double x, double y, double sx, double sy) {
-        int max = Math.max(0, CallState.contacts.size() - 6);
+        int max = Math.max(0, (PhoneState.app == PhoneState.App.FACETIME ? PhoneState.recents.size() : CallState.contacts.size()) - 5);
         PhoneState.scroll = Math.max(0, Math.min(max, PhoneState.scroll - (int) Math.signum(sy)));
         return true;
     }
 
     private static boolean typing() { return PhoneState.app == PhoneState.App.THREAD && !(CallState.phase == CallState.Phase.ACTIVE && PhoneRenderer.inCallView && PhoneState.app == PhoneState.App.HOME); }
 
+    /** Walking keys keep working while the phone is focused (the cursor stays free; no mouse-look). */
+    private KeyMapping movementKey(KeyEvent e) {
+        var o = minecraft.options;
+        for (KeyMapping k : new KeyMapping[]{o.keyUp, o.keyDown, o.keyLeft, o.keyRight, o.keyJump, o.keyShift, o.keySprint})
+            if (k.matches(e)) return k;
+        return null;
+    }
+
+    @Override public boolean keyReleased(KeyEvent e) {
+        KeyMapping m = movementKey(e);
+        if (m != null) { m.setDown(false); return true; }
+        return super.keyReleased(e);
+    }
+
+    @Override public void removed() {
+        var o = minecraft.options; // don't leave the player walking after the phone closes
+        for (KeyMapping k : new KeyMapping[]{o.keyUp, o.keyDown, o.keyLeft, o.keyRight, o.keyJump, o.keyShift, o.keySprint}) k.setDown(false);
+        super.removed();
+    }
+
     @Override public boolean keyPressed(KeyEvent e) {
         int k = e.key();
+        if (!typing()) {
+            KeyMapping m = movementKey(e);
+            if (m != null) { m.setDown(true); return true; }
+        }
         if (typing()) {
             if (k == InputConstants.KEY_BACKSPACE) { if (!PhoneState.input.isEmpty()) PhoneState.input.setLength(PhoneState.input.length() - 1); return true; }
             if (k == InputConstants.KEY_RETURN || k == InputConstants.KEY_NUMPADENTER) { PocketCallClient.sendTyped(); return true; }

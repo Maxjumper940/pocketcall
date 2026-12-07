@@ -254,9 +254,17 @@ public final class CallManager {
         platform.send(c.other(player), out);
     }
 
+    /** Players who muted their mic in an active call (voice integrations drop their audio). Thread-safe. */
+    private final Set<UUID> muted = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    public boolean isMuted(UUID player) { return muted.contains(player); }
+
+    /** The call partner of a player, or null. */
+    public UUID partnerOf(UUID player) { Call c = calls.get(player); return c == null ? null : c.other(player); }
+
     private void media(UUID player, byte[] data) {
         Call c = calls.get(player);
         if (c == null || data.length != 4) return;
+        if (data[2] != 0) muted.add(player); else muted.remove(player);
         byte[] out = data.clone();
         out[0] = Protocol.S_PEER_MEDIA;
         platform.send(c.other(player), out);
@@ -265,6 +273,7 @@ public final class CallManager {
     // ---------------------------------------------------------------- helpers
 
     private void end(Call c, String reason) {
+        muted.remove(c.caller); muted.remove(c.callee);
         calls.remove(c.caller, c);
         calls.remove(c.callee, c);
         if (c.voice) { try { platform.endVoice(c); } catch (RuntimeException ignored) {} }
@@ -277,7 +286,11 @@ public final class CallManager {
         }
     }
 
+    /** Call-flow chat lines the PocketCall phone already shows itself; players with the mod don't get them. */
+    private static final Set<String> SILENT_FOR_MODDED = Set.of("calling", "incoming", "started", "declined", "missed", "no-answer", "ended", "left");
+
     private void msg(UUID p, String key, String player) {
+        if (modded.contains(p) && SILENT_FOR_MODDED.contains(key)) return;
         platform.message(p, key, player == null ? Map.of() : Map.of("player", player));
     }
 }

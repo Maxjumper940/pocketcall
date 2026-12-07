@@ -59,9 +59,22 @@ public final class PhoneRenderer {
     }
 
     static void circle(GuiGraphics g, Font f, int cx, int cy, int d, int bg, String glyph, int fg, List<Hit> hits, Runnable a) {
+        roundRect(g, cx - d / 2 - 1, cy - d / 2 - 1, d + 2, d + 2, d / 2 + 1, 0x66000000); // outline for contrast on any background
         roundRect(g, cx - d / 2, cy - d / 2, d, d, d / 2, bg);
-        g.drawCenteredString(f, glyph, cx, cy - 4, fg);
-        if (hits != null && a != null) hits.add(new Hit(cx - d / 2, cy - d / 2, d, d, a));
+        String[] bmp = Icons.of(glyph);
+        if (bmp != null) Icons.draw(g, bmp, cx, cy, d * 0.56f, fg);
+        else g.drawCenteredString(f, glyph, cx, cy - 4, fg);
+        if (hits != null && a != null) hits.add(new Hit(cx - d / 2 - 2, cy - d / 2 - 2, d + 4, d + 4, a));
+    }
+
+    /** Readable label (3/4 size, with shadow). */
+    static void label(GuiGraphics g, Font f, String s, int cx, int y, int color) {
+        var pose = g.pose();
+        pose.pushMatrix();
+        pose.translate(cx, y);
+        pose.scale(0.75f, 0.75f);
+        g.drawCenteredString(f, s, 0, 0, color);
+        pose.popMatrix();
     }
 
     static void small(GuiGraphics g, Font f, String s, int cx, int y, int color) {
@@ -136,15 +149,18 @@ public final class PhoneRenderer {
         roundRect(g, SX, SY, SW, SH, 15, BLACK);
         g.enableScissor(SX, SY, SX + SW, SY + SH);
         long now = System.currentTimeMillis();
+        boolean ended = CallState.phase == CallState.Phase.IDLE && CallState.endedFrom != CallState.Phase.IDLE && now - CallState.lastEndAt < 1400;
         switch (CallState.phase) {
             case INCOMING -> incoming(g, f, hits, now);
             case OUTGOING -> outgoing(g, f, hits, now);
-            case ACTIVE -> { if (PhoneState.app == PhoneState.App.HOME && inCallView) active(g, f, hits, now); else { app(g, f, hits, now); returnBanner(g, f, hits); } }
-            case IDLE -> app(g, f, hits, now);
+            case ACTIVE -> { if (PhoneState.app == PhoneState.App.HOME && inCallView) active(g, f, hits, now); else { slidApp(g, f, hits, now); returnBanner(g, f, hits); } }
+            case IDLE -> { if (ended) ended(g, f, now); else slidApp(g, f, hits, now); }
         }
-        statusBar(g, f, now);
+        boolean appShown = CallState.phase == CallState.Phase.IDLE ? !ended : CallState.phase == CallState.Phase.ACTIVE && !(PhoneState.app == PhoneState.App.HOME && inCallView);
+        boolean light = appShown && PhoneState.app == PhoneState.App.FACETIME;
+        statusBar(g, f, now, light ? BLACK : WHITE);
         // home indicator
-        roundRect(g, W / 2 - 20, H - 12, 40, 3, 1, 0xDDFFFFFF);
+        roundRect(g, W / 2 - 20, H - 12, 40, 3, 1, light ? 0xDD000000 : 0xDDFFFFFF);
         if (hits != null) hits.add(new Hit(W / 2 - 30, H - 18, 60, 12, () -> {
             if (CallState.phase == CallState.Phase.ACTIVE) inCallView = false;
             PhoneState.open(PhoneState.App.HOME);
@@ -155,22 +171,56 @@ public final class PhoneRenderer {
     /** During an active call the call screen is shown unless the user went "home". */
     public static boolean inCallView = true;
 
-    private static void statusBar(GuiGraphics g, Font f, long now) {
+    /** iOS status bar: time left; signal, Wi-Fi and battery right; the dynamic island shows the call name + timer. */
+    private static void statusBar(GuiGraphics g, Font f, long now, int c) {
         String t = LocalDateTime.now().format(DateTimeFormatter.ofPattern("H:mm"));
-        small(g, f, t, SX + 18, SY + 6, WHITE);
-        roundRect(g, W / 2 - 16, SY + 4, 32, 8, 4, BLACK); // dynamic island
-        g.fill(W - 26, SY + 6, W - 15, SY + 10, WHITE);   // battery
-        g.fill(W - 15, SY + 7, W - 14, SY + 9, WHITE);
-        if (VideoSender.transmitting()) roundRect(g, W / 2 + 9, SY + 6, 4, 4, 2, GREEN); // camera-on dot
+        label(g, f, t, SX + 15, SY + 5, c);
+        int x = W - 47, y = SY + 5;
+        for (int i = 0; i < 4; i++) g.fill(x + i * 2, y + 6 - (i + 1) * 3 / 2, x + i * 2 + 1, y + 6, c);   // signal
+        x += 10;                                                                                           // Wi-Fi fan
+        g.fill(x + 3, y + 5, x + 5, y + 6, c);
+        g.fill(x + 2, y + 3, x + 6, y + 4, c); g.fill(x + 1, y + 4, x + 2, y + 5, c); g.fill(x + 6, y + 4, x + 7, y + 5, c);
+        g.fill(x + 1, y + 1, x + 7, y + 2, c); g.fill(x, y + 2, x + 1, y + 3, c); g.fill(x + 7, y + 2, x + 8, y + 3, c);
+        x += 11;                                                                                           // battery
+        g.fill(x, y, x + 11, y + 1, c); g.fill(x, y + 5, x + 11, y + 6, c); g.fill(x, y, x + 1, y + 6, c); g.fill(x + 10, y, x + 11, y + 6, c);
+        g.fill(x + 2, y + 2, x + 8, y + 4, c); g.fill(x + 11, y + 2, x + 12, y + 4, c);
+        if (CallState.phase == CallState.Phase.ACTIVE) {
+            long s = (now - CallState.phaseSince) / 1000;
+            String txt = f.plainSubstrByWidth(CallState.peerName, 60) + "  " + String.format("%d:%02d", s / 60, s % 60);
+            int pw = Math.min(SW - 70, f.width(txt) / 2 + 14);
+            roundRect(g, W / 2 - pw / 2, SY + 3, pw, 10, 5, BLACK);
+            roundRect(g, W / 2 - pw / 2 + 3, SY + 6, 4, 4, 2, GREEN);
+            small(g, f, txt, W / 2 + 2, SY + 6, WHITE);
+        } else {
+            roundRect(g, W / 2 - 14, SY + 3, 28, 9, 4, BLACK); // dynamic island
+        }
+        if (VideoSender.transmitting()) roundRect(g, W / 2 + 9, SY + 5, 3, 3, 2, GREEN); // camera-on dot
     }
 
     private static void returnBanner(GuiGraphics g, Font f, List<Hit> hits) {
-        roundRect(g, SX + 8, SY + 15, SW - 16, 12, 6, GREEN);
-        small(g, f, "Tap to return to call", W / 2, SY + 19, WHITE);
-        if (hits != null) hits.add(new Hit(SX + 8, SY + 15, SW - 16, 12, () -> { inCallView = true; PhoneState.open(PhoneState.App.HOME); }));
+        int y = SY + SH - 34; // above the home bar, clear of app titles
+        roundRect(g, SX + 8, y, SW - 16, 13, 6, GREEN);
+        label(g, f, "Return to call", W / 2, y + 3, WHITE);
+        if (hits != null) hits.add(new Hit(SX + 8, y, SW - 16, 13, () -> { inCallView = true; PhoneState.open(PhoneState.App.HOME); }));
     }
 
     // ------------------------------------------------------------------ apps
+
+    /** Apps slide in from the right when opened (hit boxes use the final position). */
+    private static void slidApp(GuiGraphics g, Font f, List<Hit> hits, long now) {
+        float off = (1 - PhoneState.appEase()) * SW * 0.4f;
+        if (off < 0.5f) { app(g, f, hits, now); return; }
+        g.fill(SX, SY, SX + SW, SY + SH, BLACK);
+        var pose = g.pose();
+        pose.pushMatrix(); pose.translate(off, 0);
+        app(g, f, null, now);
+        pose.popMatrix();
+        if (hits != null) { // register hit boxes at the final position without drawing a second copy
+            g.enableScissor(0, 0, 0, 0);
+            app(g, f, hits, now);
+            g.disableScissor();
+        }
+    }
 
     private static void app(GuiGraphics g, Font f, List<Hit> hits, long now) {
         switch (PhoneState.app) {
@@ -179,6 +229,7 @@ public final class PhoneRenderer {
             case MESSAGES -> contacts(g, f, hits, true);
             case THREAD -> thread(g, f, hits, now);
             case SETTINGS -> settings(g, f, hits);
+            case FACETIME -> facetime(g, f, hits);
         }
     }
 
@@ -191,30 +242,25 @@ public final class PhoneRenderer {
         pose.pushMatrix(); pose.translate(W / 2f, SY + 32); pose.scale(2.2f, 2.2f);
         g.drawCenteredString(f, dt.format(DateTimeFormatter.ofPattern("H:mm")), 0, 0, WHITE);
         pose.popMatrix();
-        String me = mc.player != null ? mc.player.getGameProfile().name() : "";
-        if (mc.player != null) PlayerFaceRenderer.draw(g, skin(mc.player.getUUID()), W / 2 - 10, SY + 60, 20);
-        g.drawCenteredString(f, me, W / 2, SY + 84, WHITE);
-        if (!CallState.serverSupported) small(g, f, "No PocketCall on this server", W / 2, SY + 96, GREY);
         int unread = PhoneState.unread.size();
-        icon(g, f, hits, 0, "Phone", "\u260E", GREEN, () -> { PhoneState.open(PhoneState.App.PHONE); CallState.requestContacts(); }, 0);
-        icon(g, f, hits, 1, "Messages", "\u2709", GREEN, () -> { PhoneState.open(PhoneState.App.MESSAGES); CallState.requestContacts(); }, unread);
-        icon(g, f, hits, 2, "Settings", "\u2699", 0xFF8E8E93, () -> PhoneState.open(PhoneState.App.SETTINGS), 0);
-        // dock hint
-        roundRect(g, SX + 6, SY + SH - 44, SW - 12, 26, 9, 0x44FFFFFF);
-        small(g, f, "P or Esc: put away", W / 2, SY + SH - 34, 0xFFEFEFF5);
+        icon(g, f, hits, 0, "Messages", "\u2709", GREEN, () -> { PhoneState.open(PhoneState.App.MESSAGES); CallState.requestContacts(); }, unread);
+        icon(g, f, hits, 1, "FaceTime", "\u25A3", GREEN, () -> { PhoneState.open(PhoneState.App.FACETIME); CallState.requestContacts(); }, 0);
+        icon(g, f, hits, 2, "Phone", "\u260E", GREEN, () -> { PhoneState.open(PhoneState.App.PHONE); CallState.requestContacts(); }, 0);
+        icon(g, f, hits, 3, "Settings", "\u2699", 0xFF8E8E93, () -> PhoneState.open(PhoneState.App.SETTINGS), 0);
+        if (!CallState.serverSupported) small(g, f, "No PocketCall on this server", W / 2, SY + SH - 30, GREY);
     }
 
+    /** iOS home grid: 2 x 2 big rounded-square icons. */
     private static void icon(GuiGraphics g, Font f, List<Hit> hits, int i, String label, String glyph, int color, Runnable a, int badge) {
-        int size = 20, gap = (SW - 3 * size) / 4;
-        int x = SX + gap + i * (size + gap), y = SY + SH - 82;
-        roundRect(g, x, y, size, size, 7, color);
-        var pose = g.pose();
-        pose.pushMatrix(); pose.translate(x + size / 2f, y + size / 2f - 4.5f); pose.scale(1.1f, 1.1f);
-        g.drawCenteredString(f, glyph, 0, 0, WHITE);
-        pose.popMatrix();
-        small(g, f, label, x + size / 2, y + size + 3, WHITE);
-        if (badge > 0) { roundRect(g, x + size - 7, y - 3, 10, 10, 5, END_RED); small(g, f, String.valueOf(Math.min(9, badge)), x + size - 2, y, WHITE); }
-        if (hits != null) hits.add(new Hit(x, y, size, size + 8, a));
+        int size = 34, gap = (SW - 2 * size) / 3;
+        int x = SX + gap + (i % 2) * (size + gap), y = SY + 84 + (i / 2) * (size + 20);
+        roundRect(g, x - 1, y - 1, size + 2, size + 2, 10, 0x55000000);
+        roundRect(g, x, y, size, size, 9, color);
+        g.fillGradient(x + 3, y + 1, x + size - 3, y + size / 2, 0x30FFFFFF, 0x00FFFFFF);
+        Icons.draw(g, Icons.of(glyph), x + size / 2f, y + size / 2f, size * 0.58f, WHITE);
+        label(g, f, label, x + size / 2, y + size + 3, WHITE);
+        if (badge > 0) { roundRect(g, x + size - 9, y - 4, 13, 13, 6, END_RED); label(g, f, String.valueOf(Math.min(9, badge)), x + size - 2, y - 1, WHITE); }
+        if (hits != null) hits.add(new Hit(x - 2, y - 2, size + 4, size + 14, a));
     }
 
     private static void header(GuiGraphics g, Font f, List<Hit> hits, String title) {
@@ -227,23 +273,23 @@ public final class PhoneRenderer {
     private static void contacts(GuiGraphics g, Font f, List<Hit> hits, boolean messages) {
         header(g, f, hits, messages ? "Messages" : "Contacts");
         if (!CallState.serverSupported) { small(g, f, "This server doesn't have PocketCall.", W / 2, SY + 46, GREY); return; }
-        int rowH = 22, top = SY + 34, bottom = SY + SH - 20;
+        int rowH = 28, top = SY + 34, bottom = SY + SH - 20;
         List<CallState.Contact> list = CallState.contacts;
         if (list.isEmpty()) small(g, f, "No one else is online", W / 2, top + 6, GREY);
         int y = top - PhoneState.scroll * rowH;
         for (CallState.Contact c : list) {
             if (y + rowH > top && y < bottom) {
-                PlayerFaceRenderer.draw(g, skin(c.id()), SX + 6, y + 3, 14);
-                g.drawString(f, f.plainSubstrByWidth(c.name(), SW - 52), SX + 24, y + 3, c.hasMod() ? WHITE : DIM, false);
+                PlayerFaceRenderer.draw(g, skin(c.id()), SX + 4, y + 5, 17);
+                g.drawString(f, f.plainSubstrByWidth(c.name(), SW - 66), SX + 24, y + 5, c.hasMod() ? WHITE : DIM, false);
                 String sub = messages ? lastLine(c.id()) : (c.server().isEmpty() ? (c.hasMod() ? "\u25CF Can call" : "No PocketCall") : c.server());
-                small(g, f, f.plainSubstrByWidth(sub, (SW - 52) * 2), SX + 24 + (SW - 52) / 2, y + 13, GREY);
+                small(g, f, f.plainSubstrByWidth(sub, (SW - 66) * 2), SX + 24 + (SW - 66) / 2, y + 16, sub.startsWith("\u25CF") ? GREEN : GREY);
                 if (messages && PhoneState.unread.contains(c.id())) roundRect(g, SX + 1, y + 8, 4, 4, 2, BLUE);
                 if (c.hasMod()) {
                     if (messages) {
                         if (hits != null) hits.add(new Hit(SX, y, SW, rowH, () -> PhoneState.openThread(c.id(), c.name())));
                     } else {
-                        circle(g, f, SX + SW - 26, y + rowH / 2, 14, GREEN, "\u260E", WHITE, hits, () -> CallState.call(c.name()));
-                        circle(g, f, SX + SW - 10, y + rowH / 2, 14, BLUE, "\u2709", WHITE, hits, () -> PhoneState.openThread(c.id(), c.name()));
+                        circle(g, f, SX + SW - 32, y + rowH / 2, 19, GREEN, "\u260E", WHITE, hits, () -> CallState.call(c.name()));
+                        circle(g, f, SX + SW - 11, y + rowH / 2, 19, BLUE, "\u2709", WHITE, hits, () -> PhoneState.openThread(c.id(), c.name()));
                     }
                 }
                 g.fill(SX + 24, y + rowH - 1, SX + SW, y + rowH, 0xFF1F1F22);
@@ -266,7 +312,7 @@ public final class PhoneRenderer {
         small(g, f, PhoneState.threadName, W / 2, SY + 30, WHITE);
         small(g, f, "< Back", SX + 14, SY + 22, BLUE);
         if (hits != null) hits.add(new Hit(SX, SY + 15, 30, 14, () -> PhoneState.open(PhoneState.App.MESSAGES)));
-        circle(g, f, SX + SW - 10, SY + 26, 12, GREEN, "\u260E", WHITE, hits, () -> CallState.call(PhoneState.threadName));
+        circle(g, f, SX + SW - 12, SY + 26, 16, GREEN, "\u260E", WHITE, hits, () -> CallState.call(PhoneState.threadName));
         // bubbles, newest at the bottom
         int inputY = SY + SH - 32;
         List<PhoneState.Text> l = PhoneState.threads.getOrDefault(PhoneState.threadWith, List.of());
@@ -289,7 +335,43 @@ public final class PhoneRenderer {
         String shown = in.isEmpty() ? "iMessage" : f.plainSubstrByWidth(in, SW - 38, true);
         boolean caret = (now / 500) % 2 == 0 && PocketCallClient.isUsingPhone();
         g.drawString(f, shown + (caret && !in.isEmpty() ? "_" : ""), SX + 9, inputY + 5, in.isEmpty() ? DIM : WHITE, false);
-        circle(g, f, SX + SW - 11, inputY + 9, 14, in.isBlank() ? 0xFF3A3A3C : BLUE, "\u2191", WHITE, hits, PocketCallClient::sendTyped);
+        circle(g, f, SX + SW - 11, inputY + 9, 17, in.isBlank() ? 0xFF3A3A3C : BLUE, "\u2191", WHITE, hits, PocketCallClient::sendTyped);
+    }
+
+    /** FaceTime app: white, big title, "New FaceTime" and the recent calls list (tap a row to call back). */
+    private static void facetime(GuiGraphics g, Font f, List<Hit> hits) {
+        g.fill(SX, SY, SX + SW, SY + SH, 0xFFFFFFFF);
+        var pose = g.pose();
+        pose.pushMatrix(); pose.translate(SX + 7, SY + 20); pose.scale(1.5f, 1.5f);
+        g.drawString(f, "FaceTime", 0, 0, BLACK, false);
+        pose.popMatrix();
+        roundRect(g, SX + 7, SY + 38, SW - 14, 16, 6, GREEN);
+        Icons.draw(g, Icons.CAMERA, SX + 18, SY + 46, 9, WHITE);
+        label(g, f, "New FaceTime", W / 2 + 6, SY + 43, WHITE);
+        if (hits != null) hits.add(new Hit(SX + 7, SY + 38, SW - 14, 16, () -> { PhoneState.open(PhoneState.App.PHONE); CallState.requestContacts(); }));
+        small(g, f, "Recent", SX + 18, SY + 60, 0xFF8E8E93);
+        int rowH = 26, top = SY + 66, bottom = SY + SH - 18;
+        if (PhoneState.recents.isEmpty()) small(g, f, "No recent calls", W / 2, top + 10, 0xFF8E8E93);
+        int y = top - PhoneState.scroll * rowH;
+        for (PhoneState.Recent r : PhoneState.recents) {
+            if (y + rowH > top && y < bottom) {
+                PlayerFaceRenderer.draw(g, skin(r.id()), SX + 6, y + 5, 16);
+                g.drawString(f, f.plainSubstrByWidth(r.name(), SW - 48), SX + 27, y + 4, r.missed() ? END_RED : BLACK, false);
+                small(g, f, (r.outgoing() ? "\u2197 " : "") + "FaceTime Video", SX + 27 + 26, y + 15, 0xFF8E8E93);
+                circle(g, f, SX + SW - 11, y + rowH / 2, 14, WHITE, "\u24D8", BLUE, null, null);
+                if (hits != null) hits.add(new Hit(SX, y, SW, rowH, () -> CallState.call(r.name())));
+                g.fill(SX + 27, y + rowH - 1, SX + SW, y + rowH, 0xFFE5E5EA);
+            }
+            y += rowH;
+        }
+    }
+
+    /** Brief gray "call ended" card with the face and name. */
+    private static void ended(GuiGraphics g, Font f, long now) {
+        g.fillGradient(SX, SY, SX + SW, SY + SH, 0xFF8E8E93, 0xFF5A5A60);
+        bigFace(g, now, false);
+        g.drawCenteredString(f, CallState.peerName, W / 2, SY + 112, WHITE);
+        label(g, f, CallState.endText(CallState.lastEnd), W / 2, SY + 124, 0xFFE5E5EA);
     }
 
     private static void settings(GuiGraphics g, Font f, List<Hit> hits) {
@@ -327,15 +409,18 @@ public final class PhoneRenderer {
     }
 
     private static void incoming(GuiGraphics g, Font f, List<Hit> hits, long now) {
-        callBackground(g);
+        // "blurred" backdrop: the caller's face blown up past the screen, then darkened
+        PlayerFaceRenderer.draw(g, skin(CallState.peer), SX - (SH - SW) / 2, SY, SH);
+        g.fill(SX, SY, SX + SW, SY + SH, 0x99000000);
+        g.fillGradient(SX, SY + SH / 2, SX + SW, SY + SH, 0x00000000, 0xCC000000);
         bigFace(g, now, true);
         g.drawCenteredString(f, CallState.peerName, W / 2, SY + 112, WHITE);
-        small(g, f, "PocketCall Video...", W / 2, SY + 124, GREY);
-        int y = SY + SH - 40;
-        circle(g, f, SX + 26, y, 24, END_RED, "\u2715", WHITE, hits, CallState::decline);
-        circle(g, f, SX + SW - 26, y, 24, GREEN, "\u260E", WHITE, hits, CallState::accept);
-        small(g, f, "Decline", SX + 26, y + 15, WHITE);
-        small(g, f, "Accept", SX + SW - 26, y + 15, WHITE);
+        label(g, f, "FaceTime Video", W / 2, SY + 124, 0xFFD1D1D6);
+        int y = SY + SH - 50;
+        circle(g, f, SX + 26, y, 36, END_RED, "\u2715", WHITE, hits, CallState::decline);
+        circle(g, f, SX + SW - 26, y, 36, GREEN, "\u260E", WHITE, hits, CallState::accept);
+        label(g, f, "Decline", SX + 26, y + 22, WHITE);
+        label(g, f, "Accept", SX + SW - 26, y + 22, WHITE);
     }
 
     private static void outgoing(GuiGraphics g, Font f, List<Hit> hits, long now) {
@@ -360,7 +445,7 @@ public final class PhoneRenderer {
     private static void active(GuiGraphics g, Font f, List<Hit> hits, long now) {
         if (CallState.peerCamera && CallState.peerSource == Protocol.SOURCE_SELFIE) {
             selfieBackground(g);
-            Selfie.drawPeer(g, SX, SY + 16, SW, SH - 100);
+            Selfie.drawPeer(g, SX, SY, SW, SH);
         } else if (CallState.peerCamera && VideoReceiver.hasVideo()) {
             cover(g, VideoReceiver.REMOTE, SX, SY, SW, SH, VideoReceiver.frameW, VideoReceiver.frameH);
         } else {
@@ -368,12 +453,10 @@ public final class PhoneRenderer {
             bigFace(g, now, false);
             small(g, f, CallState.peerCamera ? "Connecting video..." : "Camera off", W / 2, SY + 112, GREY);
         }
-        g.fillGradient(SX, SY, SX + SW, SY + 40, 0x99000000, 0x00000000);
-        g.drawCenteredString(f, CallState.peerName, W / 2, SY + 18, WHITE);
-        long s = (now - CallState.phaseSince) / 1000;
-        small(g, f, String.format("%d:%02d%s", s / 60, s % 60, CallState.voice ? "  \u266A voice" : ""), W / 2, SY + 29, 0xFFE5E5EA);
+        g.fillGradient(SX, SY, SX + SW, SY + 22, 0x77000000, 0x00000000);
+        g.fillGradient(SX, SY + SH - 50, SX + SW, SY + SH, 0x00000000, 0x88000000);
         if (PocketCallClient.config.showSelfPreview && VideoSender.transmitting()) {
-            int pw = 30, ph = 40, px = SX + SW - pw - 5, py = SY + 36;
+            int pw = 32, ph = 46, px = SX + SW - pw - 5, py = SY + 18;
             if (VideoSender.activeSource() == Protocol.SOURCE_SELFIE) {
                 roundRect(g, px - 1, py - 1, pw + 2, ph + 2, 4, 0xFF000000);
                 g.fillGradient(px, py, px + pw, py + ph, 0xFF8FB8E8, 0xFF3D5A80);
@@ -386,23 +469,20 @@ public final class PhoneRenderer {
         callButtons(g, f, hits);
     }
 
-    /** FaceTime-style control row + red end button, like the reference clip. */
+    /** FaceTime controls: effects (camera on/off), mute, flip (selfie / game view), red end; like the reference clip. */
     private static void callButtons(GuiGraphics g, Font f, List<Hit> hits) {
-        int y = SY + SH - 62, d = 16, step = (SW - 20) / 4;
-        String[] glyph = {"\u25A3", "\u21BB", "\u2709", "\u2302"};
-        String[] label = {VideoSender.cameraEnabled() ? "camera" : "cam off", "flip", "message", "home"};
-        Runnable[] act = {VideoSender::toggleCamera, PocketCallClient::cycleSource,
-                () -> { if (CallState.peer != null) { inCallView = false; PhoneState.openThread(CallState.peer, CallState.peerName); } },
-                () -> { inCallView = false; PhoneState.open(PhoneState.App.HOME); }};
+        int y = SY + SH - 30, d = 22, step = (SW - 4) / 4;
         boolean active = CallState.phase == CallState.Phase.ACTIVE;
+        boolean camOff = !VideoSender.cameraEnabled();
+        String[] glyph = {"\u2605", CallState.muted ? "\u2298" : "\u25CE", "\u21BB", "\u2715"};
+        boolean[] on = {camOff, CallState.muted, false, false};
+        Runnable[] act = {VideoSender::toggleCamera, CallState::toggleMute, PocketCallClient::cycleSource, CallState::hangup};
         for (int i = 0; i < 4; i++) {
-            int cx = SX + 10 + step / 2 + i * step;
-            boolean on = i == 0 && !VideoSender.cameraEnabled();
-            circle(g, f, cx, y, d, on ? WHITE : BTN, glyph[i], on ? BLACK : WHITE, active ? hits : null, act[i]);
-            small(g, f, label[i], cx, y + 10, 0xFFE5E5EA);
+            int cx = SX + 2 + step / 2 + i * step;
+            int bg = i == 3 ? END_RED : on[i] ? WHITE : 0xCC48484A;
+            circle(g, f, cx, y, d, bg, glyph[i], on[i] ? BLACK : WHITE, (active || i == 3) ? hits : null, act[i]);
         }
-        circle(g, f, W / 2, SY + SH - 28, 22, END_RED, "\u2715", WHITE, hits, CallState::hangup);
         if (VideoSender.webcamError != null && PocketCallClient.config.videoSource == Protocol.SOURCE_WEBCAM)
-            small(g, f, "Webcam unavailable", W / 2, y - 14, END_RED);
+            small(g, f, "Webcam unavailable", W / 2, y - 20, END_RED);
     }
 }

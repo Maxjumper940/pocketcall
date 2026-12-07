@@ -78,7 +78,7 @@ a.drain(); a.plugin(bytes([C_CALL]) + utf('Bob')); a.next_pc(3, S_RINGING)
 r = a.next_pc(35, S_ENDED)
 check('ring timeout -> ENDED missed after ~30s', ended_reason(r) == 'missed')
 time.sleep(0.7); b2.drain()
-check('missed-call chat to callee', any('Missed call' in m for m in b2.chat))
+check('no call chat lines for modded players (phone UI only)', not any('Missed call' in m or 'calling you' in m for m in b2.chat))
 # text messages (Messages app)
 C_MSG, S_MSG, S_MSG_FAIL = 9, 9, 10
 a.drain(); b2.drain()

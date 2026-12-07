@@ -39,7 +39,7 @@ public final class CallState {
         try { ClientPlayNetworking.send(new PocketPayload(data)); } catch (Exception ignored) {}
     }
 
-    public static void hello() { send(Msg.write(Protocol.C_HELLO).i(Protocol.VERSION).str("0.3.0").done()); }
+    public static void hello() { send(Msg.write(Protocol.C_HELLO).i(Protocol.VERSION).str("0.3.1").done()); }
     public static void call(String name) { send(Msg.write(Protocol.C_CALL).str(name).done()); }
     public static void accept() { send(Msg.write(Protocol.C_ACCEPT).done()); }
     public static void decline() { send(Msg.write(Protocol.C_DECLINE).done()); }
@@ -48,12 +48,18 @@ public final class CallState {
     public static void sendText(String to, String text) { send(Msg.write(Protocol.C_MSG).str(to).str(text).done()); }
     public static void sendMediaState() {
         int src = VideoSender.activeSource();
-        send(Msg.write(Protocol.C_MEDIA).z(src != Protocol.SOURCE_NONE).z(false).b(src).done());
+        send(Msg.write(Protocol.C_MEDIA).z(src != Protocol.SOURCE_NONE).z(muted).b(src).done());
     }
+
+    /** Own microphone muted for the call (the server drops our voice packets while set). */
+    public static boolean muted;
+    public static void toggleMute() { muted = !muted; sendMediaState(); }
 
     public static boolean sourceAllowed(int source) { return source == Protocol.SOURCE_NONE || source == Protocol.SOURCE_SELFIE || (allowedSources & Protocol.bit(source)) != 0; }
     public static float peerYaw, peerPitch; // peer's selfie aim (S_POSE)
     public static void sendPose(float yaw, float pitch) { send(Msg.write(Protocol.C_POSE).i(Float.floatToIntBits(yaw)).i(Float.floatToIntBits(pitch)).done()); }
+
+    static boolean outgoingCall; static Phase endedFrom = Phase.IDLE;
 
     private static void setPhase(Phase p) { phase = p; phaseSince = System.currentTimeMillis(); }
 
@@ -74,21 +80,22 @@ public final class CallState {
                     list.sort(Comparator.comparing((Contact c) -> !c.hasMod()).thenComparing(c -> c.name().toLowerCase(Locale.ROOT)));
                     contacts = list;
                 }
-                case Protocol.S_INCOMING -> { peer = r.uuid(); peerName = r.str(); setPhase(Phase.INCOMING); PhoneState.pullOut(); }
-                case Protocol.S_RINGING -> { peer = r.uuid(); peerName = r.str(); setPhase(Phase.OUTGOING); }
+                case Protocol.S_INCOMING -> { peer = r.uuid(); peerName = r.str(); setPhase(Phase.INCOMING); outgoingCall = false; } // rings + vibrates; the player opens the phone with P
+                case Protocol.S_RINGING -> { peer = r.uuid(); peerName = r.str(); setPhase(Phase.OUTGOING); outgoingCall = true; }
                 case Protocol.S_STARTED -> {
                     peer = r.uuid(); peerName = r.str(); voice = r.z();
-                    peerCamera = false; peerSource = 0; peerYaw = 0; peerPitch = 0;
+                    peerCamera = false; peerSource = 0; peerYaw = 0; peerPitch = 0; muted = false;
                     setPhase(Phase.ACTIVE);
                     PhoneRenderer.inCallView = true;
                     PhoneState.open(PhoneState.App.HOME);
-                    PhoneState.pullOut();
                     VideoReceiver.clear();
                     sendMediaState();
                 }
                 case Protocol.S_ENDED -> {
                     lastEnd = r.str(); lastEndAt = System.currentTimeMillis();
-                    setPhase(Phase.IDLE);
+                    endedFrom = phase;
+                    PhoneState.addRecent(peer, peerName, phase == Phase.OUTGOING || (phase == Phase.ACTIVE && outgoingCall), phase == Phase.INCOMING);
+                    setPhase(Phase.IDLE); muted = false;
                     VideoReceiver.clear();
                     PhoneState.banner = endText(lastEnd); PhoneState.bannerAt = System.currentTimeMillis();
                     PhoneState.putAwayAt = System.currentTimeMillis() + 1200; // hang up puts the phone away
@@ -100,6 +107,8 @@ public final class CallState {
                     java.util.UUID from = r.uuid(); String name = r.str(); String text = r.str();
                     PhoneState.addText(from, name, false, text);
                     PhoneState.banner = "\u2709 " + name + ": " + text; PhoneState.bannerAt = System.currentTimeMillis();
+                    if (!(PhoneState.wantsOut() && PhoneState.app == PhoneState.App.THREAD && from.equals(PhoneState.threadWith)))
+                        Notifications.message(from, name, text);
                     mc().getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(net.minecraft.sounds.SoundEvents.NOTE_BLOCK_CHIME.value(), 1.5f, 0.6f));
                 }
                 case Protocol.S_MSG_FAIL -> {

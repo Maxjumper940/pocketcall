@@ -76,13 +76,13 @@ class CallManagerTest {
         assertEquals("you-busy", lastChat(A));
         m.decline(B);
         assertEquals(Protocol.S_ENDED, last(A));
-        assertTrue(chat.get(A).contains("declined"));
+        assertFalse(chat.getOrDefault(A, List.of()).contains("declined")); // modded: the phone shows it, no chat line
         m.call(A, "Bob");
         now += 29_000; m.tick(); assertNotNull(m.callOf(A));
         now += 1_000; m.tick();
         assertNull(m.callOf(A));
-        assertEquals("missed", lastChat(B));
-        assertEquals("no-answer", lastChat(A));
+        assertFalse(chat.getOrDefault(B, List.of()).contains("missed"));
+        assertFalse(chat.getOrDefault(A, List.of()).contains("no-answer"));
     }
 
     @Test void noModAndSelfAndMissing() {
@@ -103,7 +103,7 @@ class CallManagerTest {
         List<byte[]> l = sent.get(A);
         assertEquals(Protocol.S_ENDED, l.get(l.size() - 2)[0]);
         assertEquals(Protocol.S_CONTACTS, last(A)); // live contact list update after a quit
-        assertEquals("left", lastChat(A));
+        assertFalse(chat.getOrDefault(A, List.of()).contains("left"));
         assertNull(m.callOf(A));
     }
 
@@ -158,5 +158,16 @@ class CallManagerTest {
         m.handle(A, new byte[]{Protocol.C_CALL});
         m.handle(A, new byte[]{99, 1, 2});
         m.handle(A, new byte[0]);
+    }
+
+    @Test void muteTrackedForActiveCallOnly() {
+        m.call(A, "Bob"); m.accept(B);
+        m.handle(A, new byte[]{Protocol.C_MEDIA, 1, 1, Protocol.SOURCE_SELFIE});
+        assertTrue(m.isMuted(A)); assertFalse(m.isMuted(B));
+        m.handle(A, new byte[]{Protocol.C_MEDIA, 1, 0, Protocol.SOURCE_SELFIE});
+        assertFalse(m.isMuted(A));
+        m.handle(A, new byte[]{Protocol.C_MEDIA, 1, 1, Protocol.SOURCE_SELFIE});
+        m.hangup(A);
+        assertFalse(m.isMuted(A)); // cleared when the call ends
     }
 }
