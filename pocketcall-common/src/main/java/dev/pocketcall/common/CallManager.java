@@ -50,6 +50,7 @@ public final class CallManager {
     private final Set<UUID> modded = new HashSet<>();
     private final Map<UUID, int[]> rate = new HashMap<>(); // [chunks, bytes] this second
     private final Map<UUID, Long> lastText = new HashMap<>();
+    private final Map<UUID, Long> lastPose = new HashMap<>();
     private long rateWindowStart;
 
     public CallManager(Platform platform, Settings settings) {
@@ -80,6 +81,7 @@ public final class CallManager {
                 case Protocol.C_CONTACTS -> sendContacts(player);
                 case Protocol.C_MEDIA -> media(player, data);
                 case Protocol.C_MSG -> text(player, r.str(), r.str());
+                case Protocol.C_POSE -> pose(player, data);
                 default -> { /* ignore unknown */ }
             }
         } catch (IOException | RuntimeException ignored) {
@@ -94,6 +96,12 @@ public final class CallManager {
                 .i(s.width()).i(s.height()).i(s.allowedSources()).z(s.enabled()).i(s.maxFrameBytes()).done());
         Call c = calls.get(player);
         if (c != null) end(c, "reconnected"); // stale state after a reconnect
+        pushContacts();
+    }
+
+    /** Sends a fresh contact list to every modded player (call on join/quit so lists update live). */
+    public synchronized void pushContacts() {
+        for (UUID p : new ArrayList<>(modded)) sendContacts(p);
     }
 
     public synchronized void sendContacts(UUID player) {
@@ -181,11 +189,13 @@ public final class CallManager {
         modded.remove(player);
         rate.remove(player);
         lastText.remove(player);
+        lastPose.remove(player);
         Call c = calls.get(player);
         if (c != null) {
             msg(c.other(player), "left", platform.name(player));
             end(c, "left");
         }
+        pushContacts();
     }
 
     /** Ends a player's call with a reason (e.g. "switched" on a network server switch). */
@@ -228,6 +238,19 @@ public final class CallManager {
         r[1] += data.length;
         byte[] out = data.clone();
         out[0] = Protocol.S_FRAME;
+        platform.send(c.other(player), out);
+    }
+
+    /** Selfie aim (two floats), relayed to the peer of an active call, at most 20 per second. */
+    private void pose(UUID player, byte[] data) {
+        Call c = calls.get(player);
+        if (c == null || c.state != State.ACTIVE || data.length != 9) return;
+        long now = platform.now();
+        Long last = lastPose.get(player);
+        if (last != null && now - last < 50) return;
+        lastPose.put(player, now);
+        byte[] out = data.clone();
+        out[0] = Protocol.S_POSE;
         platform.send(c.other(player), out);
     }
 

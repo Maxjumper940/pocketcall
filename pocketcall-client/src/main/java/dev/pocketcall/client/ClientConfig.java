@@ -10,11 +10,12 @@ import java.nio.file.Path;
 
 /** Per-player settings, stored in config/pocketcall.json. Webcam is off until the player picks it. */
 public final class ClientConfig {
-    public int videoSource = Protocol.SOURCE_GAME; // NONE, GAME or WEBCAM
+    public int videoSource = Protocol.SOURCE_SELFIE; // NONE, GAME, WEBCAM or SELFIE
+    public int configVersion = 0;
     public int maxFps = 12;
     public boolean showSelfPreview = true;
     public float hudScale = 1.0f;
-    public boolean tilt = true;
+    public boolean tilt = false;
     public boolean ringtone = true;
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -25,10 +26,14 @@ public final class ClientConfig {
             Path p = path();
             if (Files.exists(p)) {
                 ClientConfig c = GSON.fromJson(Files.readString(p), ClientConfig.class);
-                if (c != null) return c;
+                if (c != null) {
+                    if (c.configVersion < 3) { c.videoSource = Protocol.SOURCE_SELFIE; c.hudScale = 1.0f; c.tilt = false; c.configVersion = 3; c.save(); } // 0.3.0: selfie by default
+                    return c;
+                }
             }
         } catch (Exception ignored) {}
         ClientConfig c = new ClientConfig();
+        c.configVersion = 3;
         c.save();
         return c;
     }

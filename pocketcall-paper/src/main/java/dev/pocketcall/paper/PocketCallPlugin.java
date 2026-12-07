@@ -82,7 +82,13 @@ public final class PocketCallPlugin extends JavaPlugin implements Listener, Plug
     }
 
     @EventHandler public void onQuit(PlayerQuitEvent e) {
-        if (!proxyMode) manager.quit(e.getPlayer().getUniqueId());
+        if (proxyMode) return;
+        manager.quit(e.getPlayer().getUniqueId());
+        Bukkit.getScheduler().runTaskLater(this, () -> manager.pushContacts(), 2L); // after the player is really gone
+    }
+
+    @EventHandler public void onJoin(org.bukkit.event.player.PlayerJoinEvent e) {
+        if (!proxyMode) Bukkit.getScheduler().runTaskLater(this, () -> manager.pushContacts(), 10L);
     }
 
     // ------------------------------------------------------------ commands
@@ -171,7 +177,7 @@ public final class PocketCallPlugin extends JavaPlugin implements Listener, Plug
             Object g = voice.start(call.id, call.caller, call.callee);
             if (g == null) return false;
             groups.put(call.id, g);
-            return true;
+            return voice.bothJoined(g);
         }
         @Override public void endVoice(CallManager.Call call) {
             Object g = groups.remove(call.id);

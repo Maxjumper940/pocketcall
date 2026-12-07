@@ -27,6 +27,7 @@ public final class Protocol {
     public static final byte C_CONTACTS = 7;
     public static final byte C_MEDIA = 8;     // bool cameraOn, bool muted, byte source
     public static final byte C_MSG = 9;       // utf targetName, utf text
+    public static final byte C_POSE = 10;     // float headYaw, float pitch (selfie camera aim, relayed to the peer)
 
     // server -> client
     public static final byte S_WELCOME = 1;   // int protocolVersion, int maxFps, int quality, int width, int height, int allowedSources, bool enabled, int maxFrameBytes
@@ -39,6 +40,7 @@ public final class Protocol {
     public static final byte S_PEER_MEDIA = 8;// bool cameraOn, bool muted, byte source
     public static final byte S_MSG = 9;       // uuid from, utf fromName, utf text  (relayed, never stored)
     public static final byte S_MSG_FAIL = 10; // utf targetName, utf reason
+    public static final byte S_POSE = 11;     // float headYaw, float pitch (peer's selfie aim)
 
     public static final int MAX_MESSAGE_CHARS = 256;
 
@@ -49,6 +51,8 @@ public final class Protocol {
     public static final int SOURCE_NONE = 0;
     public static final int SOURCE_GAME = 1;
     public static final int SOURCE_WEBCAM = 2;
+    /** Selfie: no pixels are sent; the peer renders your player model facing them, aimed by C_POSE. */
+    public static final int SOURCE_SELFIE = 3;
     /** Bitmask helpers for allowedSources. */
     public static int bit(int source) { return 1 << source; }
 }

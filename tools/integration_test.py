@@ -93,5 +93,21 @@ a.plugin(bytes([C_MSG]) + utf('Bob') + utf('spam'))
 check('rate limit -> MSG_FAIL slow-down', a.next_pc(3, S_MSG_FAIL) is not None)
 time.sleep(0.5); a.plugin(bytes([C_MSG]) + utf('Nobody') + utf('hi'))
 check('offline target -> MSG_FAIL', a.next_pc(3, S_MSG_FAIL) is not None)
+# voice: bots that announce Simple Voice Chat (secret request) get joined to the call's private group
+import mcbot
+def svc(bot):
+    bot.send(mcbot.P_S_PAYLOAD, mcbot.mcstr('minecraft:register') + b'voicechat:secret\x00voicechat:request_secret')
+    bot.send(mcbot.P_S_PAYLOAD, mcbot.mcstr('voicechat:request_secret') + struct.pack('>i', 20))
+v1 = Bot('Vee').connect(); v2 = Bot('Wes').connect(); time.sleep(0.5)
+for v in (v1, v2):
+    v.plugin(bytes([C_HELLO]) + struct.pack('>i', 1) + utf('t')); v.next_pc(3, S_WELCOME); svc(v)
+time.sleep(1.5)
+v1.plugin(bytes([C_CALL]) + utf('Wes')); v2.next_pc(3, S_INCOMING); v2.plugin(bytes([C_ACCEPT]))
+st = v1.next_pc(3, S_STARTED)
+voice = None
+if st: o = 17; nl = struct.unpack('>H', st[o:o+2])[0]; voice = st[o + 2 + nl]
+check('voice group created and both players joined (S_STARTED voice=true)', voice == 1, voice)
+v1.plugin(bytes([C_HANGUP])); time.sleep(0.3)
+for v in (v1, v2): v.close()
 for bot in (a, b2, c): bot.close()
 print('\n%d/%d passed' % (sum(r for _, r in results), len(results)))

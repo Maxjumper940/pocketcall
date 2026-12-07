@@ -100,9 +100,22 @@ class CallManagerTest {
     @Test void quitEndsCall() {
         m.call(A, "Bob"); m.accept(B);
         m.quit(B);
-        assertEquals(Protocol.S_ENDED, last(A));
+        List<byte[]> l = sent.get(A);
+        assertEquals(Protocol.S_ENDED, l.get(l.size() - 2)[0]);
+        assertEquals(Protocol.S_CONTACTS, last(A)); // live contact list update after a quit
         assertEquals("left", lastChat(A));
         assertNull(m.callOf(A));
+    }
+
+    @Test void selfiePoseRelayedOnlyInActiveCall() {
+        m.call(A, "Bob");
+        byte[] pose = new byte[]{Protocol.C_POSE, 0, 0, 0, 0, 0, 0, 0, 0};
+        int before = sent.get(B).size();
+        m.handle(A, pose);
+        assertEquals(before, sent.get(B).size()); // ringing: dropped
+        m.accept(B);
+        m.handle(A, pose);
+        assertEquals(Protocol.S_POSE, last(B));
     }
 
     @Test void rateLimitDropsFlood() {

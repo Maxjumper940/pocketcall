@@ -48,6 +48,11 @@ public final class VideoSender {
         if (src != Protocol.SOURCE_WEBCAM) stopWebcam();
         if (src == Protocol.SOURCE_NONE) { clearLocal(mc); return; }
         long now = System.currentTimeMillis();
+        if (src == Protocol.SOURCE_SELFIE) { // no pixels: send where the selfie camera is aimed
+            clearLocal(mc);
+            if (now >= nextAt && mc.player != null) { nextAt = now + 100; CallState.sendPose(Selfie.ownYaw(), Selfie.ownPitch()); }
+            return;
+        }
         int fps = Math.max(1, Math.min(CallState.maxFps, PocketCallClient.config.maxFps));
         if (busy && now - busySince > 2000) busy = false; // watchdog: a capture never completed
         if (now < nextAt || busy) return;
