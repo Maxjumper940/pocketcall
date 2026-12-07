@@ -21,8 +21,8 @@ if wa:
 a.plugin(bytes([C_CONTACTS])); ct = a.next_pc(5, S_CONTACTS)
 check('contacts list', ct and b'Bob' in ct and b'Carol' in ct, ct and len(ct))
 # call a player without the mod
-a.command('call Carol'); time.sleep(1)
-check('no-mod target hint to caller', any("doesn't have PocketCall" in m for m in a.chat), a.chat[-1:] )
+a.command('call Carol'); nt = a.next_pc(5, 12); time.sleep(1)
+check('no-mod target notice goes to the phone (S_NOTICE), not chat', nt and b'no-mod-target' in nt and not any('PocketCall' in m for m in a.chat), (nt, a.chat[-1:]))
 check('install hint to non-modded target', any('tried to call you' in m for m in c.chat), c.chat[-1:])
 # call flow
 a.plugin(bytes([C_CALL]) + utf('Bob'))
@@ -78,7 +78,7 @@ a.drain(); a.plugin(bytes([C_CALL]) + utf('Bob')); a.next_pc(3, S_RINGING)
 r = a.next_pc(35, S_ENDED)
 check('ring timeout -> ENDED missed after ~30s', ended_reason(r) == 'missed')
 time.sleep(0.7); b2.drain()
-check('missed-call chat to callee', any('Missed call' in m for m in b2.chat))
+check('no call chat lines for modded players (phone UI only)', not any('Missed call' in m or 'calling you' in m for m in b2.chat))
 # text messages (Messages app)
 C_MSG, S_MSG, S_MSG_FAIL = 9, 9, 10
 a.drain(); b2.drain()

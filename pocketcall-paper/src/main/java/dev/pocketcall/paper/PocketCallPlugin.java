@@ -26,7 +26,7 @@ public final class PocketCallPlugin extends JavaPlugin implements Listener, Plug
         proxyMode = getConfig().getBoolean("proxy-mode");
         if (getConfig().getBoolean("voice.enabled", true) && Bukkit.getPluginManager().getPlugin("voicechat") != null) {
             try {
-                voice = new VoiceBridge(this);
+                voice = new VoiceBridge(this, id -> manager != null && manager.isMuted(id));
                 getLogger().info("Simple Voice Chat found: calls get private voice groups.");
             } catch (Throwable t) {
                 getLogger().warning("Simple Voice Chat integration failed, video-only calls: " + t);
@@ -85,6 +85,13 @@ public final class PocketCallPlugin extends JavaPlugin implements Listener, Plug
         if (proxyMode) return;
         manager.quit(e.getPlayer().getUniqueId());
         Bukkit.getScheduler().runTaskLater(this, () -> manager.pushContacts(), 2L); // after the player is really gone
+    }
+
+    // Death and respawn never end a call; just make sure the voice group membership survives.
+    @EventHandler public void onRespawn(org.bukkit.event.player.PlayerRespawnEvent e) { rejoinVoiceSoon(e.getPlayer().getUniqueId()); }
+    @EventHandler public void onWorldChange(org.bukkit.event.player.PlayerChangedWorldEvent e) { rejoinVoiceSoon(e.getPlayer().getUniqueId()); }
+    private void rejoinVoiceSoon(UUID id) {
+        if (voice != null) Bukkit.getScheduler().runTaskLater(this, () -> voice.rejoin(id), 5L);
     }
 
     @EventHandler public void onJoin(org.bukkit.event.player.PlayerJoinEvent e) {

@@ -63,8 +63,9 @@ public final class Selfie {
         Matrix3x2f m = new Matrix3x2f(pose);
         Vector2f a = m.transformPosition(new Vector2f(x, y)), b = m.transformPosition(new Vector2f(x + w, y + h));
         Vector2f c = m.transformPosition(new Vector2f(x + w, y)), d = m.transformPosition(new Vector2f(x, y + h));
-        int x0 = Math.round(Math.min(a.x, d.x)), y0 = Math.round(Math.min(a.y, c.y));
-        int x1 = Math.round(Math.max(b.x, c.x)), y1 = Math.round(Math.max(b.y, d.y));
+        // largest upright box inside the (possibly tilted) rect, so the model never spills past the phone screen
+        int x0 = Math.round(Math.max(a.x, d.x)), y0 = Math.round(Math.max(a.y, c.y));
+        int x1 = Math.round(Math.min(b.x, c.x)), y1 = Math.round(Math.min(b.y, d.y));
         if (x1 - x0 < 4 || y1 - y0 < 4) return;
         // inverse of InventoryScreen's mouse -> angle mapping: yRot = atan(dx/40)*20, xRot = -atan(dy/40)*20
         yaw = Mth.clamp(yaw, -28f, 28f); pitch = Mth.clamp(pitch, -25f, 25f);
@@ -74,7 +75,9 @@ public final class Selfie {
         int scale = Math.max(4, Math.round((y1 - y0) / 1.45f)); // head + shoulders
         pose.pushMatrix();
         pose.identity();
+        g.enableScissor(x0, y0, x1, y1); // the model is framed bigger than the box (head + shoulders); clip it here
         InventoryScreen.extractEntityInInventoryFollowsMouse(g, x0, y0, x1, y1, scale, 0.42f, mouseX, mouseY, e);
+        g.disableScissor();
         pose.popMatrix();
     }
 }

@@ -1,0 +1,8 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "dev.pocketcall.client.mixin.svc",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["SvcGroupHudMixin", "SvcGroupIconMixin"],
+  "injectors": { "defaultRequire": 0 }
+}

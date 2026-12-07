@@ -15,7 +15,7 @@ public final class ClientConfig {
     public int maxFps = 12;
     public boolean showSelfPreview = true;
     public float hudScale = 1.0f;
-    public boolean tilt = false;
+    public boolean tilt = true; // slight inward lean (rotation only)
     public boolean ringtone = true;
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -28,12 +28,13 @@ public final class ClientConfig {
                 ClientConfig c = GSON.fromJson(Files.readString(p), ClientConfig.class);
                 if (c != null) {
                     if (c.configVersion < 3) { c.videoSource = Protocol.SOURCE_SELFIE; c.hudScale = 1.0f; c.tilt = false; c.configVersion = 3; c.save(); } // 0.3.0: selfie by default
+                    if (c.configVersion < 4) { c.tilt = true; c.configVersion = 4; c.save(); } // 0.3.1: inward lean, no shear
                     return c;
                 }
             }
         } catch (Exception ignored) {}
         ClientConfig c = new ClientConfig();
-        c.configVersion = 3;
+        c.configVersion = 4;
         c.save();
         return c;
     }

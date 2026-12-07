@@ -28,6 +28,12 @@ class CallManagerTest {
     }
 
     byte last(UUID p) { List<byte[]> l = sent.get(p); return l.get(l.size() - 1)[0]; }
+    /** Key of the last S_NOTICE sent to a modded player (they get notices on the phone instead of chat). */
+    String lastNotice(UUID p) {
+        List<byte[]> l = sent.get(p);
+        for (int i = l.size() - 1; i >= 0; i--) if (l.get(i)[0] == Protocol.S_NOTICE) try { return Msg.read(l.get(i)).str(); } catch (java.io.IOException e) { throw new RuntimeException(e); }
+        return null;
+    }
     String lastChat(UUID p) { List<String> l = chat.get(p); return l.get(l.size() - 1); }
 
     @Test void welcomeOnHello() { assertEquals(Protocol.S_WELCOME, sent.get(A).get(0)[0]); }
@@ -71,30 +77,31 @@ class CallManagerTest {
     @Test void busyAndDeclineAndTimeout() {
         m.call(A, "Bob");
         m.call(C, "Bob");
-        assertEquals("busy", lastChat(C));
+        assertEquals("busy", lastNotice(C));
         m.call(A, "Carol");
-        assertEquals("you-busy", lastChat(A));
+        assertEquals("you-busy", lastNotice(A));
         m.decline(B);
         assertEquals(Protocol.S_ENDED, last(A));
-        assertTrue(chat.get(A).contains("declined"));
+        assertFalse(chat.getOrDefault(A, List.of()).contains("declined")); // modded: the phone shows it, no chat line
         m.call(A, "Bob");
         now += 29_000; m.tick(); assertNotNull(m.callOf(A));
         now += 1_000; m.tick();
         assertNull(m.callOf(A));
-        assertEquals("missed", lastChat(B));
-        assertEquals("no-answer", lastChat(A));
+        assertFalse(chat.getOrDefault(B, List.of()).contains("missed"));
+        assertFalse(chat.getOrDefault(A, List.of()).contains("no-answer"));
     }
 
     @Test void noModAndSelfAndMissing() {
         m.call(A, "Dave");
-        assertEquals("no-mod-target", lastChat(A));
+        assertEquals("no-mod-target", lastNotice(A));
         assertEquals("hint-install", lastChat(D));
         m.call(D, "Alice");
         assertEquals("no-mod-self", lastChat(D));
         m.call(A, "Alice");
-        assertEquals("self", lastChat(A));
+        assertEquals("self", lastNotice(A));
         m.call(A, "Nobody");
-        assertEquals("not-found", lastChat(A));
+        assertEquals("not-found", lastNotice(A));
+        assertNull(chat.get(A)); // a modded player never gets a chat line
     }
 
     @Test void quitEndsCall() {
@@ -103,7 +110,7 @@ class CallManagerTest {
         List<byte[]> l = sent.get(A);
         assertEquals(Protocol.S_ENDED, l.get(l.size() - 2)[0]);
         assertEquals(Protocol.S_CONTACTS, last(A)); // live contact list update after a quit
-        assertEquals("left", lastChat(A));
+        assertFalse(chat.getOrDefault(A, List.of()).contains("left"));
         assertNull(m.callOf(A));
     }
 
@@ -158,5 +165,16 @@ class CallManagerTest {
         m.handle(A, new byte[]{Protocol.C_CALL});
         m.handle(A, new byte[]{99, 1, 2});
         m.handle(A, new byte[0]);
+    }
+
+    @Test void muteTrackedForActiveCallOnly() {
+        m.call(A, "Bob"); m.accept(B);
+        m.handle(A, new byte[]{Protocol.C_MEDIA, 1, 1, Protocol.SOURCE_SELFIE});
+        assertTrue(m.isMuted(A)); assertFalse(m.isMuted(B));
+        m.handle(A, new byte[]{Protocol.C_MEDIA, 1, 0, Protocol.SOURCE_SELFIE});
+        assertFalse(m.isMuted(A));
+        m.handle(A, new byte[]{Protocol.C_MEDIA, 1, 1, Protocol.SOURCE_SELFIE});
+        m.hangup(A);
+        assertFalse(m.isMuted(A)); // cleared when the call ends
     }
 }

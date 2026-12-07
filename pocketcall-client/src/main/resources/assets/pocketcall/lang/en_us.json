@@ -1,4 +1,5 @@
 {
-  "key.pocketcall.phone": "Open phone",
+  "key.pocketcall.phone": "Open phone / answer call",
+  "key.pocketcall.decline": "Decline call",
   "key.category.pocketcall.pocketcall": "PocketCall"
 }
